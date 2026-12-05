@@ -1,0 +1,26 @@
+# =============================================================================
+# Help-Centre FAQ Assistant (Group 163) — core dependencies
+# Target runtime: Python 3.10+
+#
+# Install with:  python -m pip install -r requirements.txt
+# Pinned for reproducibility. Heavy optional ML deps (sentence-transformers,
+# faiss-cpu) are installed lazily at runtime; the scaffold imports cleanly
+# without them via stubbed fallbacks.
+# =============================================================================
+
+# --- UI / entrypoint (Member 4) ---
+streamlit==1.64.0
+
+# --- Config / data validation (shared) ---
+pydantic==2.14.1
+python-dotenv==1.2.1
+
+# --- Retrieval (Member 1) ---
+# Light, reproducible defaults used by the scaffold's fallback indexer.
+scikit-learn==1.9.1
+# Optional, heavier alternatives used when available (lazy-imported):
+# sentence-transformers==3.0.1
+# faiss-cpu==1.10.0
+
+# --- Testing (Member 4) ---
+pytest==9.1.1

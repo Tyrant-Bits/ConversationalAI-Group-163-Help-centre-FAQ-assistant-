@@ -1,0 +1,16 @@
+[
+  {
+    "id": "faq-0001",
+    "title": "How do I reset my account password?",
+    "category": "account",
+    "section": "account-security",
+    "content": "To reset your password, go to the sign-in page and select 'Forgot password?'. Enter the email address associated with your account and follow the link in the email we send you. Passwords must be at least 8 characters and include a number. If you do not receive the email within 10 minutes, check your spam folder."
+  },
+  {
+    "id": "faq-0002",
+    "title": "How long does order delivery take?",
+    "category": "orders",
+    "section": "shipping-delivery",
+    "content": "Standard delivery takes 3-5 business days and express delivery takes 1-2 business days. You can track your order from the 'My Orders' page using the order confirmation number shown in your email. If your order has not arrived within the expected window, contact us with your order ID and we will investigate."
+  }
+]

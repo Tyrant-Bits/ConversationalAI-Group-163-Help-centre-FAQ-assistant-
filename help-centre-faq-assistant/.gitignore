@@ -1,0 +1,34 @@
+# --- Environment & secrets ---
+.env
+*.env
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+
+# --- Logs & generated runtime data ---
+logs/
+!logs/
+!logs/.gitkeep
+!logs/transcripts/
+!logs/transcripts/.gitkeep
+
+# --- Tooling / editor ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.idea/
+.vscode/
+.DS_Store
