@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -268,13 +269,15 @@ def test_create_ticket_valid_unconfirmed_returns_exact_preview_keys() -> None:
 
 
 def test_create_ticket_valid_confirmed_returns_saved_ticket() -> None:
-    result = create_ticket(valid_payload(), confirmed=True)
+    payload = valid_payload()
+    del payload["order_id"]
+    result = create_ticket(payload, confirmed=True)
     assert_result_shape(result)
     assert result["status"] == "success"
     ticket = result["data"]
     assert ticket["ticket_id"] == "TKT-1004"
     assert ticket["status"] == "open"
-    assert ticket["order_id"] == "ORD-77881"
+    assert ticket["order_id"] is None
     assert re.fullmatch(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", ticket["created_at"])
 
 
@@ -321,6 +324,16 @@ def test_ticket_ids_continue_in_order() -> None:
     second = create_ticket(valid_payload(), confirmed=True)
     assert first["data"]["ticket_id"] == "TKT-1004"
     assert second["data"]["ticket_id"] == "TKT-1005"
+
+
+def test_next_ticket_id_uses_highest_existing_number(tmp_path) -> None:
+    path = runtime_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps([{"ticket_id": "TKT-0002"}, "not a ticket", {"ticket_id": "other"}]), encoding="utf-8")
+
+    result = create_ticket(valid_payload(), confirmed=True)
+
+    assert result["data"]["ticket_id"] == "TKT-0003"
 
 
 def test_reset_store_restores_seed_and_next_id(tmp_path) -> None:
@@ -399,24 +412,93 @@ def test_truthy_string_confirmation_does_not_write(tmp_path) -> None:
 def test_seed_file_has_exact_contract_facts() -> None:
     tickets = json.loads(SEED_PATH.read_text(encoding="utf-8"))
 
-    assert [ticket["ticket_id"] for ticket in tickets] == ["TKT-1001", "TKT-1002", "TKT-1003"]
-    assert [ticket["email"] for ticket in tickets] == [
-        "jane.doe@example.com",
-        "john.smith@example.com",
-        "jane.doe@example.com",
+    assert tickets == [
+        {
+            "ticket_id": "TKT-1001",
+            "email": "jane.doe@example.com",
+            "category": "other",
+            "summary": "Unable to reset account password after two attempts.",
+            "order_id": None,
+            "status": "open",
+            "created_at": "2026-11-20T09:14:00Z",
+        },
+        {
+            "ticket_id": "TKT-1002",
+            "email": "john.smith@example.com",
+            "category": "shipping",
+            "summary": "Order has not arrived within the estimated delivery window.",
+            "order_id": "ORD-55672",
+            "status": "resolved",
+            "created_at": "2026-11-22T13:47:00Z",
+        },
+        {
+            "ticket_id": "TKT-1003",
+            "email": "jane.doe@example.com",
+            "category": "warranty",
+            "summary": "Replacement earbuds arrived with a faulty charging case.",
+            "order_id": None,
+            "status": "in_progress",
+            "created_at": "2026-11-25T10:05:00Z",
+        },
     ]
-    assert [ticket["status"] for ticket in tickets] == ["open", "resolved", "in_progress"]
-    assert [ticket["order_id"] for ticket in tickets] == [None, "ORD-55672", None]
     assert all(ticket["category"] in CATEGORIES for ticket in tickets)
     assert all(len(ticket["summary"]) >= 10 for ticket in tickets)
     assert all(ticket["email"].endswith("@example.com") for ticket in tickets)
     created_times = [ticket["created_at"] for ticket in tickets]
     assert all(re.fullmatch(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", value) for value in created_times)
-    assert created_times == sorted(created_times)
+    assert created_times[0] < created_times[1] < created_times[2]
     assert "nobody@example.com" not in {ticket["email"] for ticket in tickets}
     assert "TKT-9999" not in {ticket["ticket_id"] for ticket in tickets}
 
 
+def test_seed_file_hash_is_unchanged_by_create_and_reset_workflow() -> None:
+    before = hashlib.sha256(SEED_PATH.read_bytes()).hexdigest()
+
+    create_ticket(valid_payload(), confirmed=True)
+    reset_store()
+    assert get_ticket("TKT-1002")["status"] == "success"
+
+    after = hashlib.sha256(SEED_PATH.read_bytes()).hexdigest()
+    assert after == before
+
+
+def test_tickets_path_pointing_at_seed_is_programmer_error(monkeypatch) -> None:
+    monkeypatch.setenv("TICKETS_PATH", str(SEED_PATH))
+
+    with pytest.raises(ValueError):
+        get_ticket("TKT-1001")
+
+
+def test_two_service_objects_agree_when_one_creates_and_other_finds(tmp_path) -> None:
+    creator = TicketService(runtime_path(tmp_path))
+    reader = TicketService(runtime_path(tmp_path))
+
+    created = creator.create_ticket(valid_payload(), confirmed=True)
+    found = reader.get_ticket(created["data"]["ticket_id"])
+    by_email = reader.find_tickets_by_email("new.customer@example.com")
+
+    assert found["data"] == created["data"]
+    assert by_email["data"] == created["data"]
+
+
+def test_returned_ticket_is_a_fresh_dict_that_cannot_change_the_store() -> None:
+    first = get_ticket("TKT-1002")
+    first["data"]["status"] = "changed by caller"
+
+    second = get_ticket("TKT-1002")
+
+    assert second["data"]["status"] == "resolved"
+
+
+def test_ticket_service_reset_store_method_restores_seed(tmp_path) -> None:
+    service = TicketService(runtime_path(tmp_path))
+    service.create_ticket(valid_payload(), confirmed=True)
+
+    service.reset_store()
+
+    assert json.loads(runtime_path(tmp_path).read_text(encoding="utf-8")) == json.loads(
+        SEED_PATH.read_text(encoding="utf-8")
+    )
 # Simulated failure mode
 
 def test_failure_mode_makes_all_three_calls_unavailable_without_writing(tmp_path) -> None:

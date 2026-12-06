@@ -126,14 +126,16 @@ class TicketService:
         self._write_tickets(seed_tickets, self._store_path())
 
     def _next_ticket_id(self, tickets: list[dict[str, Any]]) -> str:
-        highest = 1000
+        numbers = []
         for ticket in tickets:
             if not isinstance(ticket, dict):
                 continue
             match = _TICKET_NUMBER_RE.fullmatch(str(ticket.get("ticket_id", "")))
             if match:
-                highest = max(highest, int(match.group(1)))
-        return f"TKT-{highest + 1:04d}"
+                numbers.append(int(match.group(1)))
+        if not numbers:
+            return "TKT-1001"
+        return f"TKT-{max(numbers) + 1:04d}"
 
     def get_ticket(self, ticket_id: str) -> ServiceResult:
         """Look up one ticket by id and return the outcome as a ServiceResult."""
