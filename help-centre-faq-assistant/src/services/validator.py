@@ -15,10 +15,9 @@ from src.contracts import (
     TICKET_ID_PATTERN,
 )
 
-_EMAIL_RE = re.compile(
-    r"^(?!\.)(?!.*\.\.)[A-Za-z0-9._%+-]+(?<!\.)"
-    r"@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
-)
+_EMAIL_LOCAL_RE = re.compile(r"^[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*$")
+_EMAIL_DOMAIN_LABEL_RE = re.compile(r"^[A-Za-z0-9-]+$")
+_EMAIL_DOMAIN_END_RE = re.compile(r"^[A-Za-z]{2,}$")
 _MAX_EMAIL_LEN = 254
 
 
@@ -29,12 +28,26 @@ def _clean_text(value: Any) -> str | None:
     return text if text else None
 
 
+def _is_valid_email_domain(domain: str) -> bool:
+    """Return True when every domain label has a plain, valid shape."""
+    labels = domain.split(".")
+    if len(labels) < 2:
+        return False
+    for label in labels:
+        if not label or not _EMAIL_DOMAIN_LABEL_RE.fullmatch(label):
+            return False
+        if label.startswith("-") or label.endswith("-"):
+            return False
+    return bool(_EMAIL_DOMAIN_END_RE.fullmatch(labels[-1]))
+
+
 def is_valid_email(value: str | None) -> bool:
     """Return True when ``value`` has a pragmatic email-address shape."""
     text = _clean_text(value)
-    if text is None or len(text) > _MAX_EMAIL_LEN:
+    if text is None or len(text) > _MAX_EMAIL_LEN or text.count("@") != 1:
         return False
-    return bool(_EMAIL_RE.fullmatch(text))
+    local_part, domain = text.split("@")
+    return bool(_EMAIL_LOCAL_RE.fullmatch(local_part)) and _is_valid_email_domain(domain)
 
 
 def is_valid_category(value: str | None) -> bool:

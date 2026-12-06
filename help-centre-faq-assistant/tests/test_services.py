@@ -63,7 +63,13 @@ def assert_error(result: dict, error_code: str) -> None:
 # Validators
 
 def test_is_valid_email_accepts_and_rejects_expected_shapes() -> None:
-    valid = ["priya@example.com", "priya.work@example.com", "a@b.co", "  priya@example.com  "]
+    valid = [
+        "priya@example.com",
+        "priya.work@example.com",
+        "a@b.co",
+        "a@sub.example.co.in",
+        "  priya@example.com  ",
+    ]
     invalid = [
         None,
         "",
@@ -75,6 +81,12 @@ def test_is_valid_email_accepts_and_rejects_expected_shapes() -> None:
         ".priya@example.com",
         "priya.@example.com",
         "pri..ya@example.com",
+        "a@.example.com",
+        "a@-b.com",
+        "a@b-.com",
+        "a@x..com",
+        "a@b.c",
+        "a@b@c.com",
         "x" * 250 + "@example.com",
     ]
     assert all(is_valid_email(value) for value in valid)
@@ -499,6 +511,8 @@ def test_ticket_service_reset_store_method_restores_seed(tmp_path) -> None:
     assert json.loads(runtime_path(tmp_path).read_text(encoding="utf-8")) == json.loads(
         SEED_PATH.read_text(encoding="utf-8")
     )
+
+
 # Simulated failure mode
 
 def test_failure_mode_makes_all_three_calls_unavailable_without_writing(tmp_path) -> None:
