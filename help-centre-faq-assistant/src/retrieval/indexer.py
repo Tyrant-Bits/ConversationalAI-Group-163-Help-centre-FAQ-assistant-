@@ -1,13 +1,12 @@
-"""FAQ article loading & index construction (Member 1).
+"""Help article loading and index construction (Member 1).
 
 Responsibilities:
-    * ``load_articles``  -> read ``data/help_articles.json`` into typed records.
-    * ``Indexer``        -> build a searchable index over the articles.
+    * ``load_articles``  -> read and check ``data/help_articles.json``.
+    * ``Indexer``        -> build a TF-IDF index over the articles and search it.
     * ``build_index``    -> convenience wrapper that loads + builds in one call.
 
-The heavy embedding backends (``sentence-transformers`` / ``faiss-cpu``) are
-imported lazily so the scaffold imports cleanly without them. A lightweight
-``scikit-learn`` (TF-IDF) fallback is used otherwise.
+The index uses scikit-learn's ``TfidfVectorizer``, which is one of the
+pinned packages. Nothing is downloaded and no network is used.
 """
 
 from __future__ import annotations
@@ -16,6 +15,8 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+
+from sklearn.feature_extraction.text import TfidfVectorizer
 
 from src.contracts import ARTICLE_CATEGORIES, ARTICLE_ID_PATTERN
 
@@ -102,34 +103,70 @@ def load_articles(path: Path | str = ARTICLES_PATH) -> list[Article]:
     return data
 
 
+def article_text(article: Article) -> str:
+    """The text that is indexed for one article: title, keywords and content."""
+    return " ".join([article["title"], " ".join(article["keywords"]), article["content"]])
+
+
 class Indexer:
-    """Builds a search index over a collection of FAQ articles.
+    """A TF-IDF index over the help articles.
 
     Attributes:
-        articles: The article records the index was built from.
-        index: Backend-specific index object (e.g. TF-IDF matrix, FAISS index).
+        articles: The articles the index was built from, in file order.
+        vectorizer: The fitted ``TfidfVectorizer``. It holds the vocabulary
+            and turns a question into the same kind of vector as an article.
+        matrix: One row of TF-IDF weights per article, each of length 1.
     """
 
     def __init__(self, articles: list[Article] | None = None) -> None:
         self.articles: list[Article] = articles or []
-        self.index: Any | None = None
+        self.vectorizer: TfidfVectorizer | None = None
+        self.matrix: Any | None = None
 
     def build(self, articles: list[Article] | None = None) -> "Indexer":
-        """(Re)build the underlying index.
+        """Fit the vectorizer on the articles and keep their matrix.
 
-        TODO(Member 1): Implement indexing. Prefer a lazy sentence-transformers /
-        faiss-cpu backend when available and fall back to a scikit-learn TF-IDF
-        vectorizer otherwise. Guard the heavy imports with try/except so the
-        scaffold still builds with only the core dependencies installed.
+        The same articles always give the same index, so the same question
+        always gets the same scores.
         """
         if articles is not None:
             self.articles = articles
-        # TODO(Member 1): populate ``self.index`` from ``self.articles``.
+        if not self.articles:
+            raise ValueError("cannot build an index without articles")
+
+        self.vectorizer = TfidfVectorizer(
+            lowercase=True,        # "Return" and "return" are one term
+            stop_words="english",  # drop very common words such as "how" and "the"
+            ngram_range=(1, 2),    # index single words and pairs of words
+            sublinear_tf=True,     # a repeated word counts 1 + ln(count), not count
+        )
+        self.matrix = self.vectorizer.fit_transform(
+            article_text(article) for article in self.articles
+        )
         return self
 
     def is_built(self) -> bool:
         """Return whether the index has been built."""
-        return self.index is not None
+        return self.matrix is not None
+
+    def search(self, query: str, top_k: int = 3) -> list[tuple[int, float]]:
+        """Score every article against ``query`` and return the best ones.
+
+        Returns:
+            Up to ``top_k`` pairs of (position of the article in
+            ``self.articles``, cosine similarity), best first. An article
+            that shares no term with the query scores 0 and is left out, so
+            the list can be shorter than ``top_k`` or empty.
+        """
+        if self.vectorizer is None or self.matrix is None:
+            raise RuntimeError("call build() before search()")
+
+        query_vector = self.vectorizer.transform([query])
+        # Every row has length 1, so this dot product is the cosine similarity.
+        scores = (self.matrix @ query_vector.T).toarray().ravel()
+        # Best score first. On a tie the earlier article wins, so the order is stable.
+        order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
+        return [(i, float(scores[i])) for i in order[:top_k] if scores[i] > 0]
 
 
 def build_index(
@@ -145,8 +182,6 @@ def build_index(
 
     Returns:
         A built :class:`Indexer` ready to be wrapped by the retriever.
-
-    TODO(Member 1): Wire the chosen backend (TF-IDF / embeddings / FAISS).
     """
     if articles is None:
         articles = load_articles(path)
