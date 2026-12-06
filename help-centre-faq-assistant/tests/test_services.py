@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from src.contracts import CATEGORIES, MAX_SUMMARY_LEN
-from src.services import create_ticket, find_tickets_by_email, get_ticket, reset_store
+from src.services import create_ticket, find_tickets_by_email, get_ticket, reset_store, set_failure_mode
 from src.services.ticket_service import SEED_PATH, TicketService
 from src.services.validator import (
     is_valid_category,
@@ -27,7 +27,9 @@ from src.services.validator import (
 def isolated_ticket_store(tmp_path, monkeypatch):
     monkeypatch.setenv("TICKETS_PATH", str(tmp_path / "runtime" / "tickets.json"))
     monkeypatch.delenv("SERVICE_FAILURE_MODE", raising=False)
+    set_failure_mode(None)
     yield
+    set_failure_mode(None)
     monkeypatch.delenv("SERVICE_FAILURE_MODE", raising=False)
 
 
@@ -413,3 +415,67 @@ def test_seed_file_has_exact_contract_facts() -> None:
     assert created_times == sorted(created_times)
     assert "nobody@example.com" not in {ticket["email"] for ticket in tickets}
     assert "TKT-9999" not in {ticket["ticket_id"] for ticket in tickets}
+
+
+# Simulated failure mode
+
+def test_failure_mode_makes_all_three_calls_unavailable_without_writing(tmp_path) -> None:
+    get_ticket("TKT-1001")
+    before = runtime_path(tmp_path).read_bytes()
+    set_failure_mode("unavailable")
+
+    results = [
+        get_ticket("TKT-1002"),
+        find_tickets_by_email("john.smith@example.com"),
+        create_ticket(valid_payload(), confirmed=True),
+    ]
+
+    assert all(result["status"] == "error" for result in results)
+    assert all(result["error_code"] == "service_unavailable" for result in results)
+    assert all(result["data"] is None for result in results)
+    assert all(isinstance(result["error_message"], str) and result["error_message"] for result in results)
+    assert runtime_path(tmp_path).read_bytes() == before
+
+
+def test_failure_mode_wins_over_invalid_input_and_does_not_create_store(tmp_path) -> None:
+    set_failure_mode("unavailable")
+
+    result = get_ticket("banana")
+
+    assert result["error_code"] == "service_unavailable"
+    assert not runtime_path(tmp_path).exists()
+
+
+def test_failure_mode_off_again_allows_calls() -> None:
+    set_failure_mode("unavailable")
+    assert get_ticket("TKT-1002")["error_code"] == "service_unavailable"
+
+    set_failure_mode(None)
+
+    assert get_ticket("TKT-1002")["status"] == "success"
+
+
+def test_environment_failure_mode_is_used_when_not_overridden(monkeypatch) -> None:
+    monkeypatch.setenv("SERVICE_FAILURE_MODE", "unavailable")
+
+    assert get_ticket("TKT-1002")["error_code"] == "service_unavailable"
+    assert find_tickets_by_email("john.smith@example.com")["error_code"] == "service_unavailable"
+    assert create_ticket(valid_payload(), confirmed=True)["error_code"] == "service_unavailable"
+
+
+def test_empty_failure_mode_override_beats_environment(monkeypatch) -> None:
+    monkeypatch.setenv("SERVICE_FAILURE_MODE", "unavailable")
+    set_failure_mode("")
+
+    assert get_ticket("TKT-1002")["status"] == "success"
+
+
+def test_unrecognised_environment_failure_mode_is_off(monkeypatch) -> None:
+    monkeypatch.setenv("SERVICE_FAILURE_MODE", "sometimes")
+
+    assert get_ticket("TKT-1002")["status"] == "success"
+
+
+def test_invalid_failure_mode_string_is_programmer_error() -> None:
+    with pytest.raises(ValueError):
+        set_failure_mode("broken")

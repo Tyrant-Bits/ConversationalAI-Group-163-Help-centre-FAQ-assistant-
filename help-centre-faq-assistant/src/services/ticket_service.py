@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from src.contracts import ENV_TICKETS_PATH, ServiceResult, Ticket
+from src.contracts import ENV_FAILURE_MODE, ENV_TICKETS_PATH, ServiceResult, Ticket
 from src.services.validator import (
     is_valid_email,
     is_valid_ticket_id,
@@ -23,6 +23,7 @@ DATA_DIR = PROJECT_DIR / "data"
 SEED_PATH = DATA_DIR / "mock_tickets.json"
 DEFAULT_STORE_PATH = DATA_DIR / "runtime" / "tickets.json"
 _TICKET_NUMBER_RE = re.compile(r"^TKT-(\d+)$")
+_failure_mode_override: str | None = None
 
 
 def _result(status: str, data: Any, error_code: str | None, error_message: str | None) -> ServiceResult:
@@ -36,6 +37,33 @@ def _result(status: str, data: Any, error_code: str | None, error_message: str |
 
 def _copy_tickets(tickets: list[dict[str, Any]]) -> list[Ticket]:
     return [dict(ticket) for ticket in tickets]
+
+
+def set_failure_mode(mode: str | None) -> None:
+    """Force the simulated outage on or off, or None to follow the environment."""
+    global _failure_mode_override
+    if mode is None:
+        _failure_mode_override = None
+    elif mode in ("", "unavailable"):
+        _failure_mode_override = mode
+    else:
+        raise ValueError(f"Unknown failure mode: {mode!r}")
+
+
+def _failure_mode() -> str:
+    if _failure_mode_override is not None:
+        return _failure_mode_override
+    env_mode = os.environ.get(ENV_FAILURE_MODE, "")
+    return env_mode if env_mode == "unavailable" else ""
+
+
+def _service_unavailable() -> ServiceResult:
+    return _result(
+        "error",
+        None,
+        "service_unavailable",
+        "The ticket system is not responding right now. Nothing was changed.",
+    )
 
 
 class TicketService:
@@ -109,6 +137,9 @@ class TicketService:
 
     def get_ticket(self, ticket_id: str) -> ServiceResult:
         """Look up one ticket by id and return the outcome as a ServiceResult."""
+        if _failure_mode() == "unavailable":
+            return _service_unavailable()
+
         normalised_id = ticket_id.strip().upper() if isinstance(ticket_id, str) else ""
         if not is_valid_ticket_id(normalised_id):
             reason = validate_slot("ticket_id", ticket_id)
@@ -121,6 +152,9 @@ class TicketService:
 
     def find_tickets_by_email(self, email: str) -> ServiceResult:
         """Find tickets for an email address and return a ServiceResult."""
+        if _failure_mode() == "unavailable":
+            return _service_unavailable()
+
         if not is_valid_email(email):
             reason = validate_slot("email", email)
             return _result("error", None, "invalid_input", reason)
@@ -141,6 +175,9 @@ class TicketService:
 
     def create_ticket(self, payload: dict, confirmed: bool = False) -> ServiceResult:
         """Validate a ticket payload, preview it, and save it only when confirmed."""
+        if _failure_mode() == "unavailable":
+            return _service_unavailable()
+
         if not isinstance(payload, dict):
             fields = validate_ticket({})
             return _result(

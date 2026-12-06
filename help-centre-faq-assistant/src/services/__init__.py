@@ -6,6 +6,7 @@ from src.services.ticket_service import (
     find_tickets_by_email,
     get_ticket,
     reset_store,
+    set_failure_mode,
 )
 from src.services.validator import (
     is_valid_category,
@@ -28,6 +29,7 @@ __all__ = [
     "is_valid_summary",
     "is_valid_ticket_id",
     "reset_store",
+    "set_failure_mode",
     "validate_slot",
     "validate_ticket",
 ]
