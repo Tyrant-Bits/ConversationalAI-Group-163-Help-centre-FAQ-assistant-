@@ -15,11 +15,12 @@ import pytest
 from src.contracts import ARTICLE_CATEGORIES, ARTICLE_ID_PATTERN, RetrievalHit, RetrievalOutcome
 from src.retrieval import load_articles, retrieve
 from src.retrieval import retriever as retriever_module
-from src.retrieval.indexer import ARTICLES_PATH, DATA_DIR, Indexer
+from src.retrieval.indexer import ARTICLES_PATH, DATA_DIR, Indexer, build_index
 
 QUESTIONS = json.loads((DATA_DIR / "eval_questions.json").read_text(encoding="utf-8"))
 DIRECT = [q for q in QUESTIONS if q["kind"] == "direct"]
 OUT_OF_DOMAIN = [q for q in QUESTIONS if q["kind"] == "out_of_domain"]
+NOT_COVERED = [q for q in QUESTIONS if not q["answerable"]]
 
 # Low enough to let any real match through. Used where a test is about the
 # ranking or the shape of the result, and not about the threshold itself.
@@ -107,6 +108,37 @@ def test_empty_question_is_not_found(query):
     assert outcome["found"] is False
     assert outcome["top_score"] == 0.0
     assert outcome["results"] == []
+
+
+# ----------------------------------------------- words the articles never use
+
+def test_known_share_counts_the_words_the_articles_use():
+    index = build_index()
+
+    assert index.known_share("refund") == 1.0
+    assert index.known_share("Can you gift wrap my order?") == pytest.approx(1 / 3)  # only "order"
+    assert index.known_share("zzz qqq") == 0.0
+    assert index.known_share("") == 0.0
+    assert index.known_share("the of and") == 0.0  # nothing but common words
+
+
+def test_unknown_words_lower_the_score():
+    # Both questions reach the index as the one word "order".
+    plain = retrieve("order", min_score=0.0)
+    padded = retrieve("Can you gift wrap my order?", min_score=0.0)
+
+    assert padded["top_score"] == pytest.approx(plain["top_score"] / 3, abs=0.001)
+
+
+def test_uncovered_questions_score_well_below_the_direct_ones():
+    def best(items):
+        return [retrieve(item["question"], min_score=0.0)["top_score"] for item in items]
+
+    highest_uncovered = max(best(NOT_COVERED))
+    lowest_direct = min(best(DIRECT))
+
+    # A threshold needs room on both sides, so ask for a factor of two.
+    assert highest_uncovered * 2 < lowest_direct
 
 
 # -------------------------------------------------------------- the threshold

@@ -3,6 +3,8 @@
 Responsibilities:
     * ``load_articles``  -> read and check ``data/help_articles.json``.
     * ``Indexer``        -> build a TF-IDF index over the articles and search it.
+                            A score is the cosine similarity, scaled down
+                            for a question with words that no article uses.
     * ``build_index``    -> convenience wrapper that loads + builds in one call.
 
 The index uses scikit-learn's ``TfidfVectorizer``, which is one of the
@@ -122,6 +124,7 @@ class Indexer:
         self.articles: list[Article] = articles or []
         self.vectorizer: TfidfVectorizer | None = None
         self.matrix: Any | None = None
+        self._split: Any | None = None  # the vectorizer's own way of splitting text into terms
 
     def build(self, articles: list[Article] | None = None) -> "Indexer":
         """Fit the vectorizer on the articles and keep their matrix.
@@ -143,18 +146,42 @@ class Indexer:
         self.matrix = self.vectorizer.fit_transform(
             article_text(article) for article in self.articles
         )
+        self._split = self.vectorizer.build_analyzer()
         return self
 
     def is_built(self) -> bool:
         """Return whether the index has been built."""
         return self.matrix is not None
 
+    def known_share(self, query: str) -> float:
+        """Share of the words in ``query`` that occur in at least one article.
+
+        The words are taken the way the index takes them: lower case, with
+        the common words dropped, and each distinct word counted once.
+        "Can you gift wrap my order?" leaves gift, wrap and order. Only
+        "order" is in an article, so the share is one third. A query with
+        no words left has a share of 0.0.
+        """
+        if self.vectorizer is None or self._split is None:
+            raise RuntimeError("call build() before known_share()")
+
+        words = {term for term in self._split(query) if " " not in term}  # single words, not pairs
+        if not words:
+            return 0.0
+        known = sum(1 for word in words if word in self.vectorizer.vocabulary_)
+        return known / len(words)
+
     def search(self, query: str, top_k: int = 3) -> list[tuple[int, float]]:
         """Score every article against ``query`` and return the best ones.
 
+        The score is the cosine similarity multiplied by ``known_share``.
+        The vectorizer drops a word it has never seen, so on its own the
+        cosine only says how well an article matches the part of the query
+        the index understood. The multiplication counts the rest against it.
+
         Returns:
             Up to ``top_k`` pairs of (position of the article in
-            ``self.articles``, cosine similarity), best first. An article
+            ``self.articles``, score from 0 to 1), best first. An article
             that shares no term with the query scores 0 and is left out, so
             the list can be shorter than ``top_k`` or empty.
         """
@@ -163,7 +190,8 @@ class Indexer:
 
         query_vector = self.vectorizer.transform([query])
         # Every row has length 1, so this dot product is the cosine similarity.
-        scores = (self.matrix @ query_vector.T).toarray().ravel()
+        cosine = (self.matrix @ query_vector.T).toarray().ravel()
+        scores = cosine * self.known_share(query)
         # Best score first. On a tie the earlier article wins, so the order is stable.
         order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
         return [(i, float(scores[i])) for i in order[:top_k] if scores[i] > 0]
