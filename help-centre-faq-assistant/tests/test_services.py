@@ -8,7 +8,19 @@ from pathlib import Path
 
 import pytest
 
+
+import copy
+
+
+@pytest.fixture(autouse=True)
+def isolated_ticket_store(tmp_path, monkeypatch):
+    monkeypatch.setenv("TICKETS_PATH", str(tmp_path / "runtime" / "tickets.json"))
+    monkeypatch.delenv("SERVICE_FAILURE_MODE", raising=False)
+    yield
+    monkeypatch.delenv("SERVICE_FAILURE_MODE", raising=False)
+
 from src.contracts import CATEGORIES, MAX_SUMMARY_LEN
+from src.services.ticket_service import SEED_PATH, TicketService, reset_store
 from src.services.validator import (
     is_valid_category,
     is_valid_email,
@@ -180,3 +192,65 @@ def test_seed_file_has_exact_contract_facts() -> None:
     assert created_times == sorted(created_times)
     assert "nobody@example.com" not in {ticket["email"] for ticket in tickets}
     assert "TKT-9999" not in {ticket["ticket_id"] for ticket in tickets}
+
+
+def valid_payload() -> dict:
+    return {
+        "email": "new.customer@example.com",
+        "category": "shipping",
+        "summary": "The replacement cable never arrived.",
+        "order_id": "ord-77881",
+    }
+
+
+def runtime_path(tmp_path) -> Path:
+    return tmp_path / "runtime" / "tickets.json"
+
+
+def test_first_store_use_creates_runtime_file_and_parent_folders(tmp_path) -> None:
+    path = runtime_path(tmp_path)
+    assert not path.exists()
+
+    service = TicketService()
+    ticket = service.get_ticket("TKT-1001")
+
+    assert ticket is not None
+    assert path.exists()
+    assert json.loads(path.read_text(encoding="utf-8")) == json.loads(SEED_PATH.read_text(encoding="utf-8"))
+
+
+def test_confirmed_create_writes_and_two_service_objects_agree(tmp_path) -> None:
+    first = TicketService()
+    created = first.create_ticket(**valid_payload(), confirmed=True)
+
+    second = TicketService()
+    assert second.get_ticket(created["ticket_id"]) == created
+    assert created in second.find_tickets_by_email("new.customer@example.com")
+    assert runtime_path(tmp_path).exists()
+
+
+def test_reset_store_restores_seed_and_next_id(tmp_path) -> None:
+    service = TicketService()
+    created = service.create_ticket(**valid_payload(), confirmed=True)
+    assert created["ticket_id"] == "TKT-1004"
+
+    reset_store()
+
+    assert json.loads(runtime_path(tmp_path).read_text(encoding="utf-8")) == json.loads(
+        SEED_PATH.read_text(encoding="utf-8")
+    )
+    recreated = service.create_ticket(**valid_payload(), confirmed=True)
+    assert recreated["ticket_id"] == "TKT-1004"
+
+
+def test_env_tickets_path_is_read_at_call_time(tmp_path, monkeypatch) -> None:
+    first_path = tmp_path / "one" / "tickets.json"
+    second_path = tmp_path / "two" / "tickets.json"
+    monkeypatch.setenv("TICKETS_PATH", str(first_path))
+    service = TicketService()
+    service.create_ticket(**valid_payload(), confirmed=True)
+    assert first_path.exists()
+
+    monkeypatch.setenv("TICKETS_PATH", str(second_path))
+    assert service.get_ticket("TKT-1004") is None
+    assert second_path.exists()
