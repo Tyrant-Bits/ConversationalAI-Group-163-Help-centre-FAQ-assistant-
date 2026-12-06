@@ -29,6 +29,20 @@ ARTICLES_PATH: Path = DATA_DIR / "help_articles.json"
 # One help article as a plain dict, with the keys listed below.
 Article = dict[str, Any]
 
+# Words that are dropped from articles and questions before indexing. The
+# list is short on purpose. scikit-learn's built-in English list also drops
+# "where", "when", "how", "not" and "back", and a help centre needs those:
+# without them "Where is my order?" is the single word "order".
+COMMON_WORDS: list[str] = (
+    "a an the this that these those "                               # pointers
+    "i me my mine we us our you your yours he she it its they them their "
+    "am is are was were be been being do does did doing have has had having "
+    "can could will would shall should may might must "
+    "to of in on at by for from with about into as and or but if so than then there "
+    "please any some also just very too "                           # fillers
+    "what which who whom why"                                       # no topic in these
+).split()
+
 # Keys every article must have. The text fields must not be empty.
 TEXT_FIELDS: tuple[str, ...] = ("article_id", "title", "category", "section", "content")
 REQUIRED_FIELDS: tuple[str, ...] = TEXT_FIELDS + ("keywords",)
@@ -139,7 +153,7 @@ class Indexer:
 
         self.vectorizer = TfidfVectorizer(
             lowercase=True,        # "Return" and "return" are one term
-            stop_words="english",  # drop very common words such as "how" and "the"
+            stop_words=COMMON_WORDS,  # drop words such as "the" and "my"; keep "where", "not"
             ngram_range=(1, 2),    # index single words and pairs of words
             sublinear_tf=True,     # a repeated word counts 1 + ln(count), not count
         )

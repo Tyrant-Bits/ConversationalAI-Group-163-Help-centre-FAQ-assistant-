@@ -93,6 +93,21 @@ def test_direct_question_ranks_its_own_article_first(item):
     assert outcome["results"][0]["article_id"] == item["expected_article_id"]
 
 
+@pytest.mark.parametrize(
+    "question, article_id",
+    [
+        ("Where is my order?", "ART-09"),
+        ("How long does delivery take?", "ART-07"),
+        ("When will I get my refund?", "ART-10"),
+    ],
+)
+def test_question_words_point_to_the_right_article(question, article_id):
+    # Without "where", "how long" and "when" these three are just "order", "delivery" and "refund".
+    outcome = retrieve(question, min_score=LOW)
+
+    assert outcome["results"][0]["article_id"] == article_id
+
+
 @pytest.mark.parametrize("item", OUT_OF_DOMAIN, ids=[q["question"][:24] for q in OUT_OF_DOMAIN])
 def test_out_of_domain_question_is_not_found(item):
     outcome = retrieve(item["question"])
