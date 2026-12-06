@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
+
 import pytest
 
 from src.contracts import CATEGORIES, MAX_SUMMARY_LEN
@@ -154,3 +158,25 @@ def test_validate_slot_category_reason_uses_contract_category_list() -> None:
     assert reason is not None
     for category in CATEGORIES:
         assert category in reason
+
+
+def test_seed_file_has_exact_contract_facts() -> None:
+    seed_path = Path(__file__).resolve().parents[1] / "data" / "mock_tickets.json"
+    tickets = json.loads(seed_path.read_text(encoding="utf-8"))
+
+    assert [ticket["ticket_id"] for ticket in tickets] == ["TKT-1001", "TKT-1002", "TKT-1003"]
+    assert [ticket["email"] for ticket in tickets] == [
+        "jane.doe@example.com",
+        "john.smith@example.com",
+        "jane.doe@example.com",
+    ]
+    assert [ticket["status"] for ticket in tickets] == ["open", "resolved", "in_progress"]
+    assert [ticket["order_id"] for ticket in tickets] == [None, "ORD-55672", None]
+    assert all(ticket["category"] in CATEGORIES for ticket in tickets)
+    assert all(len(ticket["summary"]) >= 10 for ticket in tickets)
+    assert all(ticket["email"].endswith("@example.com") for ticket in tickets)
+    created_times = [ticket["created_at"] for ticket in tickets]
+    assert all(re.fullmatch(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", value) for value in created_times)
+    assert created_times == sorted(created_times)
+    assert "nobody@example.com" not in {ticket["email"] for ticket in tickets}
+    assert "TKT-9999" not in {ticket["ticket_id"] for ticket in tickets}
