@@ -2,25 +2,16 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from pathlib import Path
 
 import pytest
 
-
-import copy
-
-
-@pytest.fixture(autouse=True)
-def isolated_ticket_store(tmp_path, monkeypatch):
-    monkeypatch.setenv("TICKETS_PATH", str(tmp_path / "runtime" / "tickets.json"))
-    monkeypatch.delenv("SERVICE_FAILURE_MODE", raising=False)
-    yield
-    monkeypatch.delenv("SERVICE_FAILURE_MODE", raising=False)
-
 from src.contracts import CATEGORIES, MAX_SUMMARY_LEN
-from src.services.ticket_service import SEED_PATH, TicketService, reset_store
+from src.services import create_ticket, find_tickets_by_email, get_ticket, reset_store
+from src.services.ticket_service import SEED_PATH, TicketService
 from src.services.validator import (
     is_valid_category,
     is_valid_email,
@@ -31,6 +22,42 @@ from src.services.validator import (
     validate_ticket,
 )
 
+
+@pytest.fixture(autouse=True)
+def isolated_ticket_store(tmp_path, monkeypatch):
+    monkeypatch.setenv("TICKETS_PATH", str(tmp_path / "runtime" / "tickets.json"))
+    monkeypatch.delenv("SERVICE_FAILURE_MODE", raising=False)
+    yield
+    monkeypatch.delenv("SERVICE_FAILURE_MODE", raising=False)
+
+
+def valid_payload() -> dict:
+    return {
+        "email": "new.customer@example.com",
+        "category": "shipping",
+        "summary": "The replacement cable never arrived.",
+        "order_id": "ord-77881",
+    }
+
+
+def runtime_path(tmp_path) -> Path:
+    return tmp_path / "runtime" / "tickets.json"
+
+
+def assert_result_shape(result: dict) -> None:
+    assert set(result) == {"status", "data", "error_code", "error_message"}
+
+
+def assert_error(result: dict, error_code: str) -> None:
+    assert_result_shape(result)
+    assert result["status"] == "error"
+    assert result["error_code"] == error_code
+    assert isinstance(result["error_message"], str)
+    assert len(result["error_message"]) > 10
+    assert result["error_message"].endswith(".")
+
+
+# Validators
 
 def test_is_valid_email_accepts_and_rejects_expected_shapes() -> None:
     valid = ["priya@example.com", "priya.work@example.com", "a@b.co", "  priya@example.com  "]
@@ -141,10 +168,9 @@ def test_validate_ticket_optional_order_id_rules() -> None:
         "category": "shipping",
         "summary": "The order has not arrived.",
     }
+    assert validate_ticket(base) == {}
     for value in (None, "", "   "):
-        payload = dict(base)
-        if value is not None:
-            payload["order_id"] = value
+        payload = dict(base, order_id=value)
         assert validate_ticket(payload) == {}
     payload = dict(base, order_id="not-an-order")
     assert set(validate_ticket(payload)) == {"order_id"}
@@ -172,9 +198,204 @@ def test_validate_slot_category_reason_uses_contract_category_list() -> None:
         assert category in reason
 
 
+# ServiceResult contract rows
+
+def test_get_ticket_found_returns_ticket() -> None:
+    result = get_ticket("TKT-1002")
+    assert_result_shape(result)
+    assert result["status"] == "success"
+    assert result["error_code"] is None
+    assert result["data"]["ticket_id"] == "TKT-1002"
+    assert result["data"]["status"] == "resolved"
+    assert result["data"]["order_id"] == "ORD-55672"
+
+
+@pytest.mark.parametrize("ticket_id", ["1002", "TKT-12", "banana"])
+def test_get_ticket_wrong_format_is_invalid_input(ticket_id: str) -> None:
+    result = get_ticket(ticket_id)
+    assert_error(result, "invalid_input")
+    assert result["data"] is None
+
+
+def test_get_ticket_missing_is_not_found() -> None:
+    result = get_ticket("TKT-9999")
+    assert_error(result, "not_found")
+    assert result["data"] is None
+
+
+def test_find_tickets_by_email_exactly_one_match_returns_ticket_dict() -> None:
+    result = find_tickets_by_email("john.smith@example.com")
+    assert_result_shape(result)
+    assert result["status"] == "success"
+    assert isinstance(result["data"], dict)
+    assert result["data"]["ticket_id"] == "TKT-1002"
+
+
+def test_find_tickets_by_email_several_matches_is_ambiguous() -> None:
+    result = find_tickets_by_email("jane.doe@example.com")
+    assert_result_shape(result)
+    assert result["status"] == "ambiguous"
+    assert isinstance(result["data"], list)
+    assert [ticket["ticket_id"] for ticket in result["data"]] == ["TKT-1001", "TKT-1003"]
+
+
+def test_find_tickets_by_email_no_match_is_not_found() -> None:
+    result = find_tickets_by_email("nobody@example.com")
+    assert_error(result, "not_found")
+    assert result["data"] is None
+
+
+def test_find_tickets_by_invalid_email_is_invalid_input() -> None:
+    result = find_tickets_by_email("priya@")
+    assert_error(result, "invalid_input")
+    assert result["data"] is None
+
+
+def test_create_ticket_with_bad_email_and_missing_summary_reports_fields() -> None:
+    result = create_ticket({"email": "priya@", "category": "shipping"}, confirmed=True)
+    assert_error(result, "invalid_input")
+    assert set(result["data"]["fields"]) == {"email", "summary"}
+
+
+def test_create_ticket_valid_unconfirmed_returns_exact_preview_keys() -> None:
+    result = create_ticket(valid_payload(), confirmed=False)
+    assert_result_shape(result)
+    assert result["status"] == "pending_confirmation"
+    assert set(result["data"]) == {"email", "category", "summary", "order_id"}
+    assert result["data"]["order_id"] == "ORD-77881"
+
+
+def test_create_ticket_valid_confirmed_returns_saved_ticket() -> None:
+    result = create_ticket(valid_payload(), confirmed=True)
+    assert_result_shape(result)
+    assert result["status"] == "success"
+    ticket = result["data"]
+    assert ticket["ticket_id"] == "TKT-1004"
+    assert ticket["status"] == "open"
+    assert ticket["order_id"] == "ORD-77881"
+    assert re.fullmatch(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", ticket["created_at"])
+
+
+# Store behaviour through the public service API
+
+def test_first_store_use_creates_runtime_file_and_parent_folders(tmp_path) -> None:
+    path = runtime_path(tmp_path)
+    assert not path.exists()
+
+    result = TicketService().get_ticket("TKT-1001")
+
+    assert result["status"] == "success"
+    assert path.exists()
+    assert json.loads(path.read_text(encoding="utf-8")) == json.loads(SEED_PATH.read_text(encoding="utf-8"))
+
+
+def test_unconfirmed_and_invalid_create_leave_runtime_file_bytes_unchanged(tmp_path) -> None:
+    get_ticket("TKT-1001")
+    before = runtime_path(tmp_path).read_bytes()
+
+    pending = create_ticket(valid_payload(), confirmed=False)
+    invalid = create_ticket({"email": "bad", "category": "shipping"}, confirmed=True)
+
+    assert pending["status"] == "pending_confirmation"
+    assert invalid["status"] == "error"
+    assert runtime_path(tmp_path).read_bytes() == before
+
+
+def test_confirmed_ticket_is_visible_to_new_object_and_module_functions(tmp_path) -> None:
+    created = create_ticket(valid_payload(), confirmed=True)
+    ticket_id = created["data"]["ticket_id"]
+
+    direct = TicketService(runtime_path(tmp_path)).get_ticket(ticket_id)
+    module_lookup = get_ticket(ticket_id)
+    by_email = find_tickets_by_email("new.customer@example.com")
+
+    assert direct["data"] == created["data"]
+    assert module_lookup["data"] == created["data"]
+    assert by_email["data"] == created["data"]
+
+
+def test_ticket_ids_continue_in_order() -> None:
+    first = create_ticket(valid_payload(), confirmed=True)
+    second = create_ticket(valid_payload(), confirmed=True)
+    assert first["data"]["ticket_id"] == "TKT-1004"
+    assert second["data"]["ticket_id"] == "TKT-1005"
+
+
+def test_reset_store_restores_seed_and_next_id(tmp_path) -> None:
+    created = create_ticket(valid_payload(), confirmed=True)
+    assert created["data"]["ticket_id"] == "TKT-1004"
+
+    reset_store()
+
+    assert json.loads(runtime_path(tmp_path).read_text(encoding="utf-8")) == json.loads(
+        SEED_PATH.read_text(encoding="utf-8")
+    )
+    recreated = create_ticket(valid_payload(), confirmed=True)
+    assert recreated["data"]["ticket_id"] == "TKT-1004"
+
+
+def test_env_tickets_path_is_read_at_call_time(tmp_path, monkeypatch) -> None:
+    first_path = tmp_path / "one" / "tickets.json"
+    second_path = tmp_path / "two" / "tickets.json"
+    monkeypatch.setenv("TICKETS_PATH", str(first_path))
+    service = TicketService()
+    service.create_ticket(valid_payload(), confirmed=True)
+    assert first_path.exists()
+
+    monkeypatch.setenv("TICKETS_PATH", str(second_path))
+    assert service.get_ticket("TKT-1004")["error_code"] == "not_found"
+    assert second_path.exists()
+
+
+def test_email_matching_ignores_case_and_lower_case_ticket_lookup_works() -> None:
+    by_email = find_tickets_by_email("  JOHN.SMITH@EXAMPLE.COM  ")
+    by_id = get_ticket(" tkt-1002 ")
+    assert by_email["status"] == "success"
+    assert by_id["status"] == "success"
+
+
+def test_payload_is_not_mutated_extra_keys_ignored_and_values_normalised() -> None:
+    payload = {
+        "email": "  NEW.CUSTOMER@EXAMPLE.COM ",
+        "category": " Shipping ",
+        "summary": "  The replacement cable never arrived.  ",
+        "order_id": " ord-77881 ",
+        "extra": "ignored",
+    }
+    original = copy.deepcopy(payload)
+
+    result = create_ticket(payload, confirmed=True)
+
+    assert payload == original
+    assert result["status"] == "success"
+    assert result["data"]["email"] == "new.customer@example.com"
+    assert result["data"]["category"] == "shipping"
+    assert result["data"]["summary"] == "The replacement cable never arrived."
+    assert result["data"]["order_id"] == "ORD-77881"
+    assert "extra" not in result["data"]
+
+
+@pytest.mark.parametrize("payload", [None, "text", []])
+def test_non_dict_payload_is_invalid_input(payload) -> None:
+    result = create_ticket(payload, confirmed=True)
+    assert_error(result, "invalid_input")
+    assert set(result["data"]["fields"]) == {"email", "category", "summary"}
+
+
+def test_truthy_string_confirmation_does_not_write(tmp_path) -> None:
+    get_ticket("TKT-1001")
+    before = runtime_path(tmp_path).read_bytes()
+
+    result = create_ticket(valid_payload(), confirmed="yes")
+
+    assert result["status"] == "pending_confirmation"
+    assert runtime_path(tmp_path).read_bytes() == before
+
+
+# Seed data facts
+
 def test_seed_file_has_exact_contract_facts() -> None:
-    seed_path = Path(__file__).resolve().parents[1] / "data" / "mock_tickets.json"
-    tickets = json.loads(seed_path.read_text(encoding="utf-8"))
+    tickets = json.loads(SEED_PATH.read_text(encoding="utf-8"))
 
     assert [ticket["ticket_id"] for ticket in tickets] == ["TKT-1001", "TKT-1002", "TKT-1003"]
     assert [ticket["email"] for ticket in tickets] == [
@@ -192,65 +413,3 @@ def test_seed_file_has_exact_contract_facts() -> None:
     assert created_times == sorted(created_times)
     assert "nobody@example.com" not in {ticket["email"] for ticket in tickets}
     assert "TKT-9999" not in {ticket["ticket_id"] for ticket in tickets}
-
-
-def valid_payload() -> dict:
-    return {
-        "email": "new.customer@example.com",
-        "category": "shipping",
-        "summary": "The replacement cable never arrived.",
-        "order_id": "ord-77881",
-    }
-
-
-def runtime_path(tmp_path) -> Path:
-    return tmp_path / "runtime" / "tickets.json"
-
-
-def test_first_store_use_creates_runtime_file_and_parent_folders(tmp_path) -> None:
-    path = runtime_path(tmp_path)
-    assert not path.exists()
-
-    service = TicketService()
-    ticket = service.get_ticket("TKT-1001")
-
-    assert ticket is not None
-    assert path.exists()
-    assert json.loads(path.read_text(encoding="utf-8")) == json.loads(SEED_PATH.read_text(encoding="utf-8"))
-
-
-def test_confirmed_create_writes_and_two_service_objects_agree(tmp_path) -> None:
-    first = TicketService()
-    created = first.create_ticket(**valid_payload(), confirmed=True)
-
-    second = TicketService()
-    assert second.get_ticket(created["ticket_id"]) == created
-    assert created in second.find_tickets_by_email("new.customer@example.com")
-    assert runtime_path(tmp_path).exists()
-
-
-def test_reset_store_restores_seed_and_next_id(tmp_path) -> None:
-    service = TicketService()
-    created = service.create_ticket(**valid_payload(), confirmed=True)
-    assert created["ticket_id"] == "TKT-1004"
-
-    reset_store()
-
-    assert json.loads(runtime_path(tmp_path).read_text(encoding="utf-8")) == json.loads(
-        SEED_PATH.read_text(encoding="utf-8")
-    )
-    recreated = service.create_ticket(**valid_payload(), confirmed=True)
-    assert recreated["ticket_id"] == "TKT-1004"
-
-
-def test_env_tickets_path_is_read_at_call_time(tmp_path, monkeypatch) -> None:
-    first_path = tmp_path / "one" / "tickets.json"
-    second_path = tmp_path / "two" / "tickets.json"
-    monkeypatch.setenv("TICKETS_PATH", str(first_path))
-    service = TicketService()
-    service.create_ticket(**valid_payload(), confirmed=True)
-    assert first_path.exists()
-
-    monkeypatch.setenv("TICKETS_PATH", str(second_path))
-    assert service.get_ticket("TKT-1004") is None
-    assert second_path.exists()

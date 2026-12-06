@@ -10,12 +10,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from src.contracts import ENV_TICKETS_PATH, Ticket
+from src.contracts import ENV_TICKETS_PATH, ServiceResult, Ticket
 from src.services.validator import (
-    is_valid_category,
     is_valid_email,
-    is_valid_order_id,
-    is_valid_summary,
+    is_valid_ticket_id,
+    validate_slot,
+    validate_ticket,
 )
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
@@ -23,6 +23,15 @@ DATA_DIR = PROJECT_DIR / "data"
 SEED_PATH = DATA_DIR / "mock_tickets.json"
 DEFAULT_STORE_PATH = DATA_DIR / "runtime" / "tickets.json"
 _TICKET_NUMBER_RE = re.compile(r"^TKT-(\d+)$")
+
+
+def _result(status: str, data: Any, error_code: str | None, error_message: str | None) -> ServiceResult:
+    return {
+        "status": status,
+        "data": data,
+        "error_code": error_code,
+        "error_message": error_message,
+    }
 
 
 def _copy_tickets(tickets: list[dict[str, Any]]) -> list[Ticket]:
@@ -38,7 +47,12 @@ class TicketService:
 
     def _store_path(self) -> Path:
         configured = os.environ.get(ENV_TICKETS_PATH)
-        path = self.path if self.path is not None else Path(configured) if configured else DEFAULT_STORE_PATH
+        if self.path is not None:
+            path = self.path
+        elif configured:
+            path = Path(configured)
+        else:
+            path = DEFAULT_STORE_PATH
         if path.resolve() == SEED_PATH.resolve():
             raise ValueError("The ticket seed file must not be used as the runtime store.")
         return path
@@ -93,51 +107,67 @@ class TicketService:
                 highest = max(highest, int(match.group(1)))
         return f"TKT-{highest + 1:04d}"
 
-    def get_ticket(self, ticket_id: str) -> Ticket | None:
-        """Return the ticket with ``ticket_id`` or None when it is absent."""
-        wanted = ticket_id.strip().upper()
-        for ticket in self._read_tickets():
-            if ticket.get("ticket_id") == wanted:
-                return ticket
-        return None
+    def get_ticket(self, ticket_id: str) -> ServiceResult:
+        """Look up one ticket by id and return the outcome as a ServiceResult."""
+        normalised_id = ticket_id.strip().upper() if isinstance(ticket_id, str) else ""
+        if not is_valid_ticket_id(normalised_id):
+            reason = validate_slot("ticket_id", ticket_id)
+            return _result("error", None, "invalid_input", reason)
 
-    def find_tickets_by_email(self, email: str) -> list[Ticket]:
-        """Return tickets filed by ``email``, oldest first."""
+        for ticket in self._read_tickets():
+            if ticket.get("ticket_id") == normalised_id:
+                return _result("success", dict(ticket), None, None)
+        return _result("error", None, "not_found", f"I couldn't find ticket {normalised_id}.")
+
+    def find_tickets_by_email(self, email: str) -> ServiceResult:
+        """Find tickets for an email address and return a ServiceResult."""
+        if not is_valid_email(email):
+            reason = validate_slot("email", email)
+            return _result("error", None, "invalid_input", reason)
+
         wanted = email.strip().lower()
         matches = [
             ticket
             for ticket in self._read_tickets()
             if str(ticket.get("email", "")).strip().lower() == wanted
         ]
-        return sorted(matches, key=lambda ticket: (ticket.get("created_at", ""), ticket.get("ticket_id", "")))
+        matches.sort(key=lambda ticket: (ticket.get("created_at", ""), ticket.get("ticket_id", "")))
 
-    def create_ticket(
-        self,
-        email: str,
-        category: str,
-        summary: str,
-        order_id: str | None = None,
-        confirmed: bool = False,
-    ) -> Ticket | dict[str, Any]:
-        """Create a ticket after validation and an explicit confirmation."""
-        if not is_valid_email(email):
-            raise ValueError(f"Invalid email: {email!r}")
-        if not is_valid_category(category):
-            raise ValueError(f"Invalid category: {category!r}")
-        if not is_valid_summary(summary):
-            raise ValueError(f"Invalid summary: {summary!r}")
-        if order_id is not None and not is_valid_order_id(order_id):
-            raise ValueError(f"Invalid order id: {order_id!r}")
+        if not matches:
+            return _result("error", None, "not_found", "I couldn't find any tickets for that email address.")
+        if len(matches) == 1:
+            return _result("success", dict(matches[0]), None, None)
+        return _result("ambiguous", [dict(ticket) for ticket in matches], None, None)
 
-        normalised_order_id = order_id.strip().upper() if isinstance(order_id, str) and order_id.strip() else None
+    def create_ticket(self, payload: dict, confirmed: bool = False) -> ServiceResult:
+        """Validate a ticket payload, preview it, and save it only when confirmed."""
+        if not isinstance(payload, dict):
+            fields = validate_ticket({})
+            return _result(
+                "error",
+                {"fields": fields},
+                "invalid_input",
+                "Some ticket details are missing or invalid.",
+            )
+
+        fields = validate_ticket(payload)
+        if fields:
+            return _result(
+                "error",
+                {"fields": fields},
+                "invalid_input",
+                "Some ticket details are missing or invalid.",
+            )
+
+        order_id = payload.get("order_id")
         preview = {
-            "email": email.strip().lower(),
-            "category": category.strip().lower(),
-            "summary": summary.strip(),
-            "order_id": normalised_order_id,
+            "email": payload["email"].strip().lower(),
+            "category": payload["category"].strip().lower(),
+            "summary": payload["summary"].strip(),
+            "order_id": order_id.strip().upper() if isinstance(order_id, str) and order_id.strip() else None,
         }
         if confirmed is not True:
-            return {"status": "pending_confirmation", "preview": preview}
+            return _result("pending_confirmation", dict(preview), None, None)
 
         tickets = self._read_tickets()
         ticket: Ticket = {
@@ -148,27 +178,25 @@ class TicketService:
         }
         tickets.append(dict(ticket))
         self._write_tickets(tickets, self._store_path())
-        return dict(ticket)
+        return _result("success", dict(ticket), None, None)
 
 
 _SHARED_SERVICE = TicketService()
 
 
-def create_ticket(
-    email: str,
-    category: str,
-    summary: str,
-    order_id: str | None = None,
-    confirmed: bool = False,
-) -> Ticket | dict[str, Any]:
+def get_ticket(ticket_id: str) -> ServiceResult:
+    """Look up one ticket through the shared service instance."""
+    return _SHARED_SERVICE.get_ticket(ticket_id)
+
+
+def find_tickets_by_email(email: str) -> ServiceResult:
+    """Find tickets by email through the shared service instance."""
+    return _SHARED_SERVICE.find_tickets_by_email(email)
+
+
+def create_ticket(payload: dict, confirmed: bool = False) -> ServiceResult:
     """Create a ticket through the shared service instance."""
-    return _SHARED_SERVICE.create_ticket(
-        email=email,
-        category=category,
-        summary=summary,
-        order_id=order_id,
-        confirmed=confirmed,
-    )
+    return _SHARED_SERVICE.create_ticket(payload, confirmed=confirmed)
 
 
 def reset_store() -> None:
