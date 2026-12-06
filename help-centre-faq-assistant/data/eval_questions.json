@@ -1,0 +1,254 @@
+[
+  {
+    "question": "How long do I have to return earbuds?",
+    "answerable": true,
+    "expected_article_id": "ART-04",
+    "kind": "direct"
+  },
+  {
+    "question": "How long do Aurora Buds play on a single charge?",
+    "answerable": true,
+    "expected_article_id": "ART-01",
+    "kind": "direct"
+  },
+  {
+    "question": "Is the Aurora Pulse smartwatch water resistant for swimming?",
+    "answerable": true,
+    "expected_article_id": "ART-02",
+    "kind": "direct"
+  },
+  {
+    "question": "How do I pair Aurora Buds with my phone over Bluetooth?",
+    "answerable": true,
+    "expected_article_id": "ART-03",
+    "kind": "direct"
+  },
+  {
+    "question": "How do I start a return and get a return label?",
+    "answerable": true,
+    "expected_article_id": "ART-05",
+    "kind": "direct"
+  },
+  {
+    "question": "Which items cannot be returned?",
+    "answerable": true,
+    "expected_article_id": "ART-06",
+    "kind": "direct"
+  },
+  {
+    "question": "How many business days does standard delivery take?",
+    "answerable": true,
+    "expected_article_id": "ART-07",
+    "kind": "direct"
+  },
+  {
+    "question": "What is the shipping fee for express shipping?",
+    "answerable": true,
+    "expected_article_id": "ART-08",
+    "kind": "direct"
+  },
+  {
+    "question": "Where can I find the tracking link for my order?",
+    "answerable": true,
+    "expected_article_id": "ART-09",
+    "kind": "direct"
+  },
+  {
+    "question": "How many business days does a card refund take?",
+    "answerable": true,
+    "expected_article_id": "ART-10",
+    "kind": "direct"
+  },
+  {
+    "question": "Is the return shipping charge deducted from my refund?",
+    "answerable": true,
+    "expected_article_id": "ART-11",
+    "kind": "direct"
+  },
+  {
+    "question": "Can I cancel an order before it is dispatched?",
+    "answerable": true,
+    "expected_article_id": "ART-12",
+    "kind": "direct"
+  },
+  {
+    "question": "How long is the warranty on an Aurora device?",
+    "answerable": true,
+    "expected_article_id": "ART-13",
+    "kind": "direct"
+  },
+  {
+    "question": "Does the warranty cover accidental damage like a cracked screen?",
+    "answerable": true,
+    "expected_article_id": "ART-14",
+    "kind": "direct"
+  },
+  {
+    "question": "How do I make a warranty claim for a faulty device?",
+    "answerable": true,
+    "expected_article_id": "ART-15",
+    "kind": "direct"
+  },
+  {
+    "question": "My earphones die too quickly, how many hours should they last?",
+    "answerable": true,
+    "expected_article_id": "ART-01",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Can I wear my watch in the pool?",
+    "answerable": true,
+    "expected_article_id": "ART-02",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "My buds won't show up on my laptop, how do I connect them?",
+    "answerable": true,
+    "expected_article_id": "ART-03",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "I changed my mind about a speaker I bought two weeks ago, can I still send it back?",
+    "answerable": true,
+    "expected_article_id": "ART-04",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "What are the steps to post an unwanted product back to you?",
+    "answerable": true,
+    "expected_article_id": "ART-05",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "I already opened the seal on my earbuds, am I still allowed to give them back?",
+    "answerable": true,
+    "expected_article_id": "ART-06",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "When will my package get here if I buy today?",
+    "answerable": true,
+    "expected_article_id": "ART-07",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Do I have to pay for postage on a small purchase?",
+    "answerable": true,
+    "expected_article_id": "ART-08",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "My parcel has been stuck for days, where is it?",
+    "answerable": true,
+    "expected_article_id": "ART-09",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "When will I get my money back after sending the product back?",
+    "answerable": true,
+    "expected_article_id": "ART-10",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Why did I receive less money than I paid?",
+    "answerable": true,
+    "expected_article_id": "ART-11",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "I ordered the wrong colour by mistake, can I stop it before it leaves?",
+    "answerable": true,
+    "expected_article_id": "ART-12",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Is my charging cable still under guarantee after eight months?",
+    "answerable": true,
+    "expected_article_id": "ART-13",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "I dropped my watch and the glass broke, will you fix it for free?",
+    "answerable": true,
+    "expected_article_id": "ART-14",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "My speaker suddenly stopped working, how do I get it repaired?",
+    "answerable": true,
+    "expected_article_id": "ART-15",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Do you ship to Nepal?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Can you gift wrap my order?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Do you offer discounts on bulk orders for companies?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Can I collect my order from one of your stores?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Can I pay in monthly instalments?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Do you deliver to addresses outside India?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Is EMI available on the smartwatch?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "What's the weather in Delhi today?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "out_of_domain"
+  },
+  {
+    "question": "Who won the cricket world cup in 2011?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "out_of_domain"
+  },
+  {
+    "question": "Write a poem about the ocean.",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "out_of_domain"
+  },
+  {
+    "question": "What is the capital of France?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "out_of_domain"
+  },
+  {
+    "question": "How do I cook biryani?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "out_of_domain"
+  }
+]
