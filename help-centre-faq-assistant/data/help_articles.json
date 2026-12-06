@@ -1,16 +1,242 @@
 [
   {
-    "id": "faq-0001",
-    "title": "How do I reset my account password?",
-    "category": "account",
-    "section": "account-security",
-    "content": "To reset your password, go to the sign-in page and select 'Forgot password?'. Enter the email address associated with your account and follow the link in the email we send you. Passwords must be at least 8 characters and include a number. If you do not receive the email within 10 minutes, check your spam folder."
+    "article_id": "ART-01",
+    "title": "Aurora Buds battery life",
+    "category": "product",
+    "section": "Battery life",
+    "keywords": [
+      "earbuds",
+      "earphones",
+      "battery",
+      "playtime",
+      "charge",
+      "charging case",
+      "how long does it last"
+    ],
+    "content": "Aurora Buds play music for up to 8 hours on a single charge. The charging case holds 3 more full charges, which gives 32 hours in total before the case itself needs power. A 10-minute top-up in the case is enough for about 2 hours of listening. The case recharges fully in 90 minutes through its USB-C port. Battery life is shorter at maximum volume or with noise cancelling switched on."
   },
   {
-    "id": "faq-0002",
-    "title": "How long does order delivery take?",
-    "category": "orders",
-    "section": "shipping-delivery",
-    "content": "Standard delivery takes 3-5 business days and express delivery takes 1-2 business days. You can track your order from the 'My Orders' page using the order confirmation number shown in your email. If your order has not arrived within the expected window, contact us with your order ID and we will investigate."
+    "article_id": "ART-02",
+    "title": "Smartwatch water resistance",
+    "category": "product",
+    "section": "Water resistance",
+    "keywords": [
+      "watch",
+      "waterproof",
+      "swim",
+      "swimming",
+      "shower",
+      "rain",
+      "wet"
+    ],
+    "content": "The Aurora Pulse smartwatch is rated 5 ATM, so it can be worn in the rain, in the shower and while swimming in a pool down to a depth of 50 metres. It is not built for diving, water skiing or hot water above 40 degrees Celsius, such as a sauna or steam room. After swimming in the sea, rinse the watch with fresh water and dry it before charging. Leather straps are not water resistant."
+  },
+  {
+    "article_id": "ART-03",
+    "title": "Pairing Aurora Buds over Bluetooth",
+    "category": "product",
+    "section": "Bluetooth pairing",
+    "keywords": [
+      "pair",
+      "connect",
+      "bluetooth",
+      "phone",
+      "laptop",
+      "not connecting",
+      "reset"
+    ],
+    "content": "To pair Aurora Buds, keep both earbuds in the open case and hold the case button for 3 seconds until the light blinks white. Then choose Aurora Buds in the Bluetooth list on your phone, tablet or laptop. The earbuds remember up to 8 devices and can stay connected to 2 of them at once. If pairing fails, hold the button for 10 seconds to clear the list and start again."
+  },
+  {
+    "article_id": "ART-04",
+    "title": "Return window",
+    "category": "returns",
+    "section": "Return window",
+    "keywords": [
+      "return",
+      "send back",
+      "change of mind",
+      "how long",
+      "deadline",
+      "days",
+      "unwanted"
+    ],
+    "content": "You can return most items within 30 days of the delivery date shown in My Orders. The item must be unused and in its original box with every accessory. Earbuds and other in-ear products follow the same 30 days, provided the hygiene seal on the box is unbroken. The 30 days are counted in calendar days, and a return must be requested online before they end."
+  },
+  {
+    "article_id": "ART-05",
+    "title": "How to start a return",
+    "category": "returns",
+    "section": "Starting a return",
+    "keywords": [
+      "return label",
+      "send back",
+      "parcel",
+      "courier",
+      "drop off",
+      "how do I return",
+      "steps"
+    ],
+    "content": "To send an item back, open My Orders, select the item and choose Return item, then pick a reason. A prepaid return label reaches your email within 1 hour. Pack the item, attach the label and hand the parcel in at any partner drop-off point within 7 days of receiving the label. You will get a message when the parcel is scanned and another when it reaches our warehouse."
+  },
+  {
+    "article_id": "ART-06",
+    "title": "Items that cannot be returned",
+    "category": "returns",
+    "section": "Non-returnable items",
+    "keywords": [
+      "exceptions",
+      "final sale",
+      "clearance",
+      "opened",
+      "not eligible",
+      "cannot return",
+      "non-returnable"
+    ],
+    "content": "A few items cannot be returned for a change of mind. These are clearance items marked Final sale, earbuds whose hygiene seal has been broken, software licence codes once they have been revealed, and screen protectors that have been applied. If one of these arrives faulty it is still covered: report it within 48 hours of delivery and we will replace it."
+  },
+  {
+    "article_id": "ART-07",
+    "title": "Delivery times",
+    "category": "shipping",
+    "section": "Delivery times",
+    "keywords": [
+      "delivery",
+      "arrive",
+      "shipping time",
+      "dispatch",
+      "express",
+      "how many days",
+      "when will I get it"
+    ],
+    "content": "Standard delivery takes 3 to 5 business days and express delivery takes 1 to 2 business days. Orders placed before 2 PM are dispatched the same day, and later orders leave the next business day. We deliver from Monday to Saturday between 9 AM and 8 PM. The estimated arrival date is shown at checkout and again in your order confirmation email."
+  },
+  {
+    "article_id": "ART-08",
+    "title": "Shipping charges",
+    "category": "shipping",
+    "section": "Shipping fees",
+    "keywords": [
+      "shipping cost",
+      "delivery fee",
+      "free shipping",
+      "charges",
+      "postage",
+      "express fee",
+      "how much"
+    ],
+    "content": "Standard shipping is free on orders of Rs 999 or more. For smaller orders the standard shipping fee is Rs 49. Express shipping costs Rs 149 on an order of any value. The fee is shown at checkout before you pay, and it is charged once per order, however many items the order contains."
+  },
+  {
+    "article_id": "ART-09",
+    "title": "Tracking an order",
+    "category": "shipping",
+    "section": "Order tracking",
+    "keywords": [
+      "track",
+      "tracking",
+      "where is my order",
+      "parcel",
+      "courier",
+      "late",
+      "not arrived"
+    ],
+    "content": "A tracking link is emailed as soon as your order is dispatched, and the same link appears under My Orders. Courier updates can take up to 12 hours to show after dispatch. If tracking has not moved for 3 business days, or the parcel is more than 2 days past its estimated arrival date, raise a support ticket with your order id so that we can trace it with the courier."
+  },
+  {
+    "article_id": "ART-10",
+    "title": "Refund timelines",
+    "category": "refunds",
+    "section": "Refund timing",
+    "keywords": [
+      "refund",
+      "money back",
+      "when",
+      "how long",
+      "bank",
+      "card",
+      "UPI"
+    ],
+    "content": "A refund is approved within 2 business days after the returned item reaches our warehouse and passes inspection. The money goes back to the original payment method. Card refunds take 5 to 7 business days to appear on your statement, while UPI and wallet refunds arrive in 1 to 3 business days. We send an email on the day the refund is issued."
+  },
+  {
+    "article_id": "ART-11",
+    "title": "Refund amount and deductions",
+    "category": "refunds",
+    "section": "Refund amount",
+    "keywords": [
+      "partial refund",
+      "deduction",
+      "full refund",
+      "how much",
+      "return shipping charge",
+      "less than I paid",
+      "amount"
+    ],
+    "content": "For a faulty or wrong item we refund the full item price together with the original shipping fee. For a change-of-mind return we refund the item price minus a Rs 99 return shipping charge, and an express shipping fee paid on the original order is not refunded. If an item comes back with accessories missing, 15 percent of its price is deducted."
+  },
+  {
+    "article_id": "ART-12",
+    "title": "Cancelling an order",
+    "category": "refunds",
+    "section": "Order cancellation",
+    "keywords": [
+      "cancel",
+      "cancellation",
+      "stop my order",
+      "changed my mind",
+      "before dispatch",
+      "refuse delivery",
+      "undo order"
+    ],
+    "content": "You can cancel an order free of charge from My Orders at any time before its status changes to Dispatched. A cancelled order is refunded in full, automatically, within 24 hours. Once an order has been dispatched it can no longer be cancelled. In that case you can refuse the parcel at the door, or accept it and start a return."
+  },
+  {
+    "article_id": "ART-13",
+    "title": "Warranty period",
+    "category": "warranty",
+    "section": "Warranty period",
+    "keywords": [
+      "warranty",
+      "guarantee",
+      "covered",
+      "how long",
+      "months",
+      "year",
+      "proof of purchase"
+    ],
+    "content": "Every Aurora device carries a 12-month warranty against manufacturing defects, counted from the delivery date. Batteries, charging cables and ear tips are covered for 6 months. You do not need a warranty card: the order id is the proof of purchase. A device replaced under warranty keeps the remainder of the original warranty period."
+  },
+  {
+    "article_id": "ART-14",
+    "title": "What the warranty does not cover",
+    "category": "warranty",
+    "section": "Warranty exclusions",
+    "keywords": [
+      "accidental damage",
+      "dropped",
+      "cracked screen",
+      "water damage",
+      "not covered",
+      "scratches",
+      "paid repair"
+    ],
+    "content": "The warranty does not cover accidental damage such as drops, cracked screens or bent charging pins. It also excludes liquid damage beyond the product's water rating, normal wear such as scratches, and any device opened or repaired by an unauthorised workshop. For damage that is not covered we offer a paid repair, with a quote sent within 3 business days of receiving the device. Paid repairs start at Rs 799."
+  },
+  {
+    "article_id": "ART-15",
+    "title": "Making a warranty claim",
+    "category": "warranty",
+    "section": "Warranty claims",
+    "keywords": [
+      "claim",
+      "repair",
+      "replace",
+      "faulty",
+      "broken",
+      "stopped working",
+      "defect"
+    ],
+    "content": "To claim under warranty, raise a support ticket with your order id and a short description of the fault. We reply within 2 business days, usually with a few troubleshooting steps first. If the fault remains, we email a prepaid label so you can send the device in. It is repaired or replaced within 10 business days of reaching our service centre. If the same fault returns after 2 repairs, we replace the device."
   }
 ]
