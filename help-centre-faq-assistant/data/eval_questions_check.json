@@ -1,0 +1,164 @@
+[
+  {
+    "question": "The battery on my buds runs out fast, is that normal?",
+    "answerable": true,
+    "expected_article_id": "ART-01",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Is it okay to shower with the smartwatch on?",
+    "answerable": true,
+    "expected_article_id": "ART-02",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "My tablet cannot find the earbuds, what should I do?",
+    "answerable": true,
+    "expected_article_id": "ART-03",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "I got my order ten days ago, is it too late to return it?",
+    "answerable": true,
+    "expected_article_id": "ART-04",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Where do I drop the parcel when I am returning something?",
+    "answerable": true,
+    "expected_article_id": "ART-05",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Can I return a screen protector after sticking it on?",
+    "answerable": true,
+    "expected_article_id": "ART-06",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "If I order tonight, when does it get dispatched?",
+    "answerable": true,
+    "expected_article_id": "ART-07",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "How much do you charge for delivery?",
+    "answerable": true,
+    "expected_article_id": "ART-08",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "The tracking page has not updated in four days, what now?",
+    "answerable": true,
+    "expected_article_id": "ART-09",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "My refund has not reached my bank account yet, how long does it take?",
+    "answerable": true,
+    "expected_article_id": "ART-10",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Do I get the delivery fee back as well when I return something?",
+    "answerable": true,
+    "expected_article_id": "ART-11",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "My order already shipped, can I still cancel it?",
+    "answerable": true,
+    "expected_article_id": "ART-12",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Do I need the warranty card to make a claim?",
+    "answerable": true,
+    "expected_article_id": "ART-13",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "I spilled coffee on my earbuds, is that covered?",
+    "answerable": true,
+    "expected_article_id": "ART-14",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "My smartwatch will not turn on any more, can I get a replacement?",
+    "answerable": true,
+    "expected_article_id": "ART-15",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "Do you have a student discount?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Can I change the delivery address after ordering?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Do you sell replacement straps for the watch?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Can I pay cash on delivery?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Is there a loyalty points programme?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Can I exchange my earbuds for a different colour?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Do you have a store in Mumbai?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Can I get an invoice with my company GST number?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "missing"
+  },
+  {
+    "question": "Tell me a joke.",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "out_of_domain"
+  },
+  {
+    "question": "What is the best phone to buy this year?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "out_of_domain"
+  },
+  {
+    "question": "How do I file my income tax return?",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "out_of_domain"
+  },
+  {
+    "question": "Translate good morning into Hindi.",
+    "answerable": false,
+    "expected_article_id": null,
+    "kind": "out_of_domain"
+  }
+]
