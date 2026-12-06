@@ -1,6 +1,6 @@
 """Unit tests for the knowledge base and retrieval (Member 1).
 
-They read the same two data files as the application and the measurement
+They read the same data files as the application and the measurement
 script, so a test and a measurement can never disagree about the data.
 """
 
@@ -17,10 +17,16 @@ from src.retrieval import load_articles, retrieve
 from src.retrieval import retriever as retriever_module
 from src.retrieval.indexer import ARTICLES_PATH, DATA_DIR, Indexer, build_index
 
-QUESTIONS = json.loads((DATA_DIR / "eval_questions.json").read_text(encoding="utf-8"))
+QUESTION_FILES = ("eval_questions.json", "eval_questions_check.json")
+
+
+def read_questions(name):
+    return json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
+
+
+QUESTIONS = read_questions("eval_questions.json")
 DIRECT = [q for q in QUESTIONS if q["kind"] == "direct"]
-OUT_OF_DOMAIN = [q for q in QUESTIONS if q["kind"] == "out_of_domain"]
-NOT_COVERED = [q for q in QUESTIONS if not q["answerable"]]
+NOT_COVERED = [q for q in QUESTIONS if not q["answerable"]]  # missing and out_of_domain
 
 # Low enough to let any real match through. Used where a test is about the
 # ranking or the shape of the result, and not about the threshold itself.
@@ -83,14 +89,46 @@ def test_loader_rejects_a_broken_file(tmp_path, damage, message):
         load_articles(broken)
 
 
+# --------------------------------------------------------- the question files
+
+@pytest.mark.parametrize("name", QUESTION_FILES)
+def test_question_file_is_labelled_consistently(name):
+    article_ids = {article["article_id"] for article in load_articles()}
+
+    for item in read_questions(name):
+        assert set(item) == {"question", "answerable", "expected_article_id", "kind"}
+        if item["answerable"]:
+            assert item["kind"] in ("direct", "paraphrase")
+            assert item["expected_article_id"] in article_ids
+        else:
+            assert item["kind"] in ("missing", "out_of_domain")
+            assert item["expected_article_id"] is None
+
+
+def test_check_questions_are_not_the_labelled_ones():
+    labelled = {item["question"].lower() for item in QUESTIONS}
+    check = {item["question"].lower() for item in read_questions("eval_questions_check.json")}
+
+    assert not labelled & check
+
+
 # ------------------------------------------------------- answers and refusals
+# These two use the default threshold, so they fail if it is set too high or too low.
 
 @pytest.mark.parametrize("item", DIRECT, ids=[q["expected_article_id"] for q in DIRECT])
 def test_direct_question_ranks_its_own_article_first(item):
-    outcome = retrieve(item["question"], min_score=LOW)
+    outcome = retrieve(item["question"])
 
     assert outcome["found"] is True
     assert outcome["results"][0]["article_id"] == item["expected_article_id"]
+
+
+@pytest.mark.parametrize("item", NOT_COVERED, ids=[q["question"][:24] for q in NOT_COVERED])
+def test_question_no_article_covers_is_not_found(item):
+    outcome = retrieve(item["question"])
+
+    assert outcome["found"] is False
+    assert outcome["results"] == []
 
 
 @pytest.mark.parametrize(
@@ -106,14 +144,6 @@ def test_question_words_point_to_the_right_article(question, article_id):
     outcome = retrieve(question, min_score=LOW)
 
     assert outcome["results"][0]["article_id"] == article_id
-
-
-@pytest.mark.parametrize("item", OUT_OF_DOMAIN, ids=[q["question"][:24] for q in OUT_OF_DOMAIN])
-def test_out_of_domain_question_is_not_found(item):
-    outcome = retrieve(item["question"])
-
-    assert outcome["found"] is False
-    assert outcome["results"] == []
 
 
 @pytest.mark.parametrize("query", ["", "   \n\t "])

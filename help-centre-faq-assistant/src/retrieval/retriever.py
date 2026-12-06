@@ -14,8 +14,8 @@ import os
 from src.contracts import ENV_MIN_SCORE, RetrievalHit, RetrievalOutcome
 from src.retrieval.indexer import Article, Indexer, build_index
 
-# Placeholder carried over from the scaffold. The measurements replace it.
-DEFAULT_MIN_SCORE: float = 0.45
+# Set from the measurements. docs/retrieval_eval.md has the tables and the reasoning.
+DEFAULT_MIN_SCORE: float = 0.10
 
 # The article fields copied into a hit. The score is added to them.
 HIT_FIELDS: tuple[str, ...] = ("article_id", "title", "category", "section", "content")

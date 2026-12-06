@@ -1,14 +1,19 @@
-"""Measure retrieval on the labelled questions (Member 1).
+"""Measure retrieval on a file of labelled questions (Member 1).
 
 Run from the project folder:
 
     python scripts/eval_retrieval.py              # the three tables
     python scripts/eval_retrieval.py --step 0.01  # a finer threshold table
     python scripts/eval_retrieval.py --details    # one line per question as well
+    python scripts/eval_retrieval.py --questions data/eval_questions_check.json
 
 It goes through ``retrieve``, the same function the assistant calls, with a
 threshold of 0.0, so every score is seen and nothing is cut off. It only
-reads the two data files and prints; it changes nothing.
+reads the data files and prints; it changes nothing.
+
+``data/eval_questions.json`` is the set the keywords were written against.
+``data/eval_questions_check.json`` was not used for that, so it is the fairer
+picture of questions the module has never seen.
 """
 
 from __future__ import annotations
@@ -61,13 +66,23 @@ def ranking_line(rows: list[dict]) -> tuple[int, float, float, float]:
     return n, recall_1, recall_3, mrr
 
 
-def rates(rows: list[dict], threshold: float) -> tuple[int, int, int, int]:
-    """Counts behind the two error rates at one threshold."""
+def rates(rows: list[dict], threshold: float) -> tuple[int, int, int, int, int]:
+    """Counts behind the three error rates at one threshold."""
+
+    def answered(row: dict) -> bool:  # the same rule as ``found`` in retrieve
+        return row["top_score"] > 0 and row["top_score"] >= threshold
+
     answerable = [row for row in rows if row["answerable"]]
     unanswerable = [row for row in rows if not row["answerable"]]
-    false_answers = sum(row["top_score"] > 0 and row["top_score"] >= threshold for row in unanswerable)
-    needless_tickets = sum(row["top_score"] < threshold or row["top_score"] == 0 for row in answerable)
-    return false_answers, len(unanswerable), needless_tickets, len(answerable)
+    false_answers = sum(answered(row) for row in unanswerable)
+    needless_tickets = sum(not answered(row) for row in answerable)
+    wrong_article = sum(answered(row) and row["rank"] != 1 for row in answerable)
+    return false_answers, len(unanswerable), needless_tickets, wrong_article, len(answerable)
+
+
+def share(count: int, total: int) -> str:
+    """'3 of 12 ( 25%)', or a dash when the file has no question of that sort."""
+    return f"{count:>2} of {total} ({count / total:>4.0%})" if total else "-"
 
 
 def thresholds(step: float) -> list[float]:
@@ -82,6 +97,8 @@ def print_ranking(rows: list[dict]) -> None:
     print("|------------|---:|---------:|---------:|------:|")
     groups = [(kind, [row for row in answerable if row["kind"] == kind]) for kind in ("direct", "paraphrase")]
     for name, group in groups + [("all", answerable)]:
+        if not group:  # the check file has no direct questions
+            continue
         n, recall_1, recall_3, mrr = ranking_line(group)
         print(f"| {name:<10} | {n:>2} | {recall_1:>8.2f} | {recall_3:>8.2f} | {mrr:>5.3f} |")
 
@@ -92,6 +109,8 @@ def print_scores(rows: list[dict]) -> None:
     print("|---------------|---:|-------:|-------:|-------:|")
     for kind in KINDS:
         scores = [row["top_score"] for row in rows if row["kind"] == kind]
+        if not scores:
+            continue
         print(
             f"| {kind:<13} | {len(scores):>2} | {min(scores):.4f} |"
             f" {statistics.median(scores):.4f} | {max(scores):.4f} |"
@@ -99,25 +118,29 @@ def print_scores(rows: list[dict]) -> None:
 
 
 def print_thresholds(rows: list[dict], step: float) -> None:
-    print("\nThe two error rates at each threshold\n")
-    print("| threshold | false answers  | needless tickets |")
-    print("|----------:|---------------:|-----------------:|")
+    print("\nThe error rates at each threshold\n")
+    print("| threshold | false answers   | needless tickets | wrong article   |")
+    print("|----------:|----------------:|-----------------:|----------------:|")
     for threshold in thresholds(step):
-        wrong, unanswerable, needless, answerable = rates(rows, threshold)
-        mark = "  <- current default" if abs(threshold - DEFAULT_MIN_SCORE) < 1e-9 else ""
+        false_answers, unanswerable, needless, wrong, answerable = rates(rows, threshold)
+        mark = "  <- default" if abs(threshold - DEFAULT_MIN_SCORE) < 1e-9 else ""
         print(
-            f"| {threshold:>9.2f} | {wrong:>2} of {unanswerable} ({wrong / unanswerable:>4.0%}) |"
-            f"  {needless:>2} of {answerable} ({needless / answerable:>4.0%})  |{mark}"
+            f"| {threshold:>9.2f} | {share(false_answers, unanswerable):>15} |"
+            f" {share(needless, answerable):>16} | {share(wrong, answerable):>15} |{mark}"
         )
     print("\nfalse answers: questions no article covers whose best score reaches the threshold")
     print("needless tickets: questions an article covers whose best score falls below it")
+    print("wrong article: questions an article covers that are answered from a different article")
 
 
 def print_details(rows: list[dict]) -> None:
     print("\nEvery question, highest score first within its kind\n")
     for kind in KINDS:
+        of_kind = sorted((r for r in rows if r["kind"] == kind), key=lambda r: -r["top_score"])
+        if not of_kind:
+            continue
         print(f"{kind}:")
-        for row in sorted((r for r in rows if r["kind"] == kind), key=lambda r: -r["top_score"]):
+        for row in of_kind:
             if row["answerable"]:
                 note = "ok" if row["rank"] == 1 else f"expected {row['expected']} at rank {row['rank'] or 'none'}"
             else:
@@ -126,17 +149,24 @@ def print_details(rows: list[dict]) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Measure retrieval on the labelled questions.")
+    parser = argparse.ArgumentParser(description="Measure retrieval on a file of labelled questions.")
+    parser.add_argument("--questions", type=Path, default=QUESTIONS_PATH, help="the question file to measure")
     parser.add_argument("--step", type=float, default=0.05, help="gap between thresholds (default 0.05)")
     parser.add_argument("--details", action="store_true", help="also print one line per question")
     args = parser.parse_args()
     if not 0 < args.step <= 0.5:
         parser.error("--step must be above 0 and at most 0.5")
 
-    questions = json.loads(QUESTIONS_PATH.read_text(encoding="utf-8"))
+    if not args.questions.is_file():
+        parser.error(f"no question file at {args.questions}")
+
+    questions = json.loads(args.questions.read_text(encoding="utf-8"))
     rows = measure(questions)
 
-    print(f"{len(questions)} labelled questions, {len(load_articles())} articles, default threshold {DEFAULT_MIN_SCORE}\n")
+    print(
+        f"{len(questions)} labelled questions from {args.questions.name},"
+        f" {len(load_articles())} articles, default threshold {DEFAULT_MIN_SCORE:.2f}\n"
+    )
     print_ranking(rows)
     print_scores(rows)
     print_thresholds(rows, args.step)
