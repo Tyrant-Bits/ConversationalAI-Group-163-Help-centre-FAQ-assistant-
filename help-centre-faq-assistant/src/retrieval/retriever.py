@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import os
 
-from src.contracts import ENV_MIN_SCORE, RetrievalHit, RetrievalOutcome
+from src.contracts import ENV_MIN_SCORE, ENV_TOP_K, RetrievalHit, RetrievalOutcome
 from src.retrieval.indexer import Article, Indexer, build_index
 
 # Set from the measurements. docs/retrieval_eval.md has the tables and the reasoning.
 DEFAULT_MIN_SCORE: float = 0.10
+
+# The most articles one call returns. The assistant quotes the first one.
+DEFAULT_TOP_K: int = 3
 
 # The article fields copied into a hit. The score is added to them.
 HIT_FIELDS: tuple[str, ...] = ("article_id", "title", "category", "section", "content")
@@ -36,6 +39,24 @@ def resolve_min_score(min_score: float | None = None) -> float:
         return float(raw)
     except ValueError:
         raise ValueError(f"{ENV_MIN_SCORE} must be a number such as 0.2, got {raw!r}") from None
+
+
+def resolve_top_k(top_k: int | None = None) -> int:
+    """Return the most articles to return.
+
+    The first of these that has a value wins: the ``top_k`` argument, the
+    environment variable ``RETRIEVAL_TOP_K``, ``DEFAULT_TOP_K``. A value
+    below 1 is treated as 1.
+    """
+    if top_k is None:
+        raw = os.getenv(ENV_TOP_K, "").strip()
+        if not raw:
+            return DEFAULT_TOP_K
+        try:
+            top_k = int(raw)
+        except ValueError:
+            raise ValueError(f"{ENV_TOP_K} must be a whole number such as 3, got {raw!r}") from None
+    return max(1, top_k)
 
 
 def _hit(article: Article, score: float) -> RetrievalHit:
@@ -67,14 +88,14 @@ class Retriever:
     def retrieve(
         self,
         query: str,
-        top_k: int = 3,
+        top_k: int | None = None,
         min_score: float | None = None,
     ) -> RetrievalOutcome:
         """Score ``query`` and decide whether the articles can answer it.
 
         Args:
             query: The user's question. An empty one is simply not found.
-            top_k: The most articles to return. Below 1 is treated as 1.
+            top_k: The most articles to return. See ``resolve_top_k``.
             min_score: The threshold for this call. See ``resolve_min_score``.
 
         Returns:
@@ -87,7 +108,7 @@ class Retriever:
 
         hits = [
             _hit(index.articles[position], score)
-            for position, score in index.search(text, top_k=max(1, top_k))
+            for position, score in index.search(text, top_k=resolve_top_k(top_k))
         ]
         # A score can round down to 0.0. A hit with score 0 is never returned.
         hits = [hit for hit in hits if hit["score"] > 0]
@@ -115,7 +136,7 @@ def get_retriever() -> Retriever:
 
 def retrieve(
     query: str,
-    top_k: int = 3,
+    top_k: int | None = None,
     min_score: float | None = None,
 ) -> RetrievalOutcome:
     """Answer the contract's ``retrieve`` call with the shared retriever.

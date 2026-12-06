@@ -34,9 +34,10 @@ LOW = 0.01
 
 
 @pytest.fixture(autouse=True)
-def no_threshold_from_the_environment(monkeypatch):
+def no_settings_from_the_environment(monkeypatch):
     """The tests must not depend on a setting on the machine that runs them."""
     monkeypatch.delenv("MIN_RETRIEVAL_SCORE", raising=False)
+    monkeypatch.delenv("RETRIEVAL_TOP_K", raising=False)
 
 
 # ----------------------------------------------------------- the article file
@@ -216,11 +217,34 @@ def test_unusable_threshold_setting_is_reported(monkeypatch):
         retrieve("return window")
 
 
+# ------------------------------------------------------ how many are returned
+
+MANY_MATCHES = "return refund delivery warranty order"  # words from more than five articles
+
+
+def test_top_k_order_is_call_then_environment_then_default(monkeypatch):
+    assert len(retrieve(MANY_MATCHES, min_score=LOW)["results"]) == retriever_module.DEFAULT_TOP_K == 3
+
+    monkeypatch.setenv("RETRIEVAL_TOP_K", "5")
+    assert len(retrieve(MANY_MATCHES, min_score=LOW)["results"]) == 5
+    assert len(retrieve(MANY_MATCHES, top_k=2, min_score=LOW)["results"]) == 2
+
+    monkeypatch.setenv("RETRIEVAL_TOP_K", "0")  # below 1 is treated as 1, as for the argument
+    assert len(retrieve(MANY_MATCHES, min_score=LOW)["results"]) == 1
+
+
+def test_unusable_top_k_setting_is_reported(monkeypatch):
+    monkeypatch.setenv("RETRIEVAL_TOP_K", "many")
+
+    with pytest.raises(ValueError, match="RETRIEVAL_TOP_K"):
+        retrieve("return window")
+
+
 # ------------------------------------------------------- shape and stability
 
 @pytest.mark.parametrize("top_k", [1, 3, 5])
 def test_results_are_best_first_and_within_top_k(top_k):
-    outcome = retrieve("return refund delivery warranty order", top_k=top_k, min_score=LOW)
+    outcome = retrieve(MANY_MATCHES, top_k=top_k, min_score=LOW)
     scores = [hit["score"] for hit in outcome["results"]]
 
     assert 1 <= len(scores) <= top_k
