@@ -10,7 +10,6 @@ otherwise a tiny console loop keeps the scaffold runnable without a browser.
 
 from __future__ import annotations
 
-import os
 import sys
 
 from dotenv import load_dotenv
@@ -89,9 +88,11 @@ def main() -> None:
 
 def _running_under_streamlit() -> bool:
     """Best-effort detection of the Streamlit runtime."""
-    return os.environ.get("STREAMLIT_RUNNING") == "1" or os.environ.get(
-        "ST_RUN_MODE", ""
-    ).lower() == "streamlit"
+    try:
+        from streamlit.runtime import exists
+    except ImportError:
+        return False
+    return exists()
 
 
 if __name__ == "__main__":
