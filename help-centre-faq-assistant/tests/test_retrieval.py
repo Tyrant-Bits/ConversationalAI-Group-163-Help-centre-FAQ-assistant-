@@ -15,7 +15,15 @@ import pytest
 from src.contracts import ARTICLE_CATEGORIES, ARTICLE_ID_PATTERN, RetrievalHit, RetrievalOutcome
 from src.retrieval import load_articles, retrieve
 from src.retrieval import retriever as retriever_module
-from src.retrieval.indexer import ARTICLES_PATH, DATA_DIR, Indexer, build_index
+from src.retrieval.indexer import (
+    ARTICLES_PATH,
+    DATA_DIR,
+    PRODUCT_CATEGORY,
+    PRODUCT_WORDS,
+    Indexer,
+    build_index,
+    products_named,
+)
 
 QUESTION_FILES = ("eval_questions.json", "eval_questions_check.json", "eval_questions_products.json")
 
@@ -113,11 +121,11 @@ def test_no_question_is_in_two_files():
 
 
 def test_product_questions_are_all_uncovered_and_name_a_product():
-    names = ("buds", "earbuds", "pulse", "smartwatch")
+    index = build_index()
 
     for item in read_questions("eval_questions_products.json"):
         assert item["answerable"] is False
-        assert any(name in item["question"].lower() for name in names)
+        assert products_named(index.words_of(item["question"]))
 
 
 # ------------------------------------------------------- answers and refusals
@@ -192,6 +200,60 @@ def test_uncovered_questions_score_well_below_the_direct_ones():
 
     # A threshold needs room on both sides, so ask for a factor of two.
     assert highest_uncovered * 2 < lowest_direct
+
+
+# ------------------------------------------------ questions that name a product
+
+def ranked_ids(question):
+    index = build_index()
+    return [index.articles[position]["article_id"] for position, _ in index.search(question, top_k=15)]
+
+
+def test_each_product_article_describes_one_product():
+    index = build_index()
+
+    for article, products in zip(index.articles, index.article_products):
+        if article["category"] == PRODUCT_CATEGORY:
+            assert len(products) == 1, article["article_id"]
+            assert products <= set(PRODUCT_WORDS)
+        else:
+            assert products == set()
+
+
+def test_product_name_alone_earns_no_score():
+    # "Aurora" and "Buds" are all this question shares with the two articles about them.
+    question = "What colours do Aurora Buds come in?"
+
+    assert "ART-01" not in ranked_ids(question) and "ART-03" not in ranked_ids(question)
+    assert retrieve(question)["found"] is False
+
+
+def test_product_article_does_not_answer_for_the_other_product():
+    buds = retrieve("How long does the Aurora Buds battery last?")
+    watch = retrieve("How long does the smartwatch battery last?")
+
+    assert buds["found"] is True and buds["results"][0]["article_id"] == "ART-01"
+    assert "ART-01" not in ranked_ids("How long does the smartwatch battery last?")
+    assert watch["found"] is False
+
+
+def test_question_that_names_both_products_keeps_both_kinds_of_article():
+    assert ranked_ids("Can I pair my earbuds with my smartwatch?")[0] == "ART-03"
+
+
+def test_product_name_does_not_block_an_article_about_no_product():
+    # The return window article describes no single product, so a watch question may use it.
+    outcome = retrieve("How long do I have to return my smartwatch?")
+
+    assert outcome["found"] is True and outcome["results"][0]["article_id"] == "ART-04"
+
+
+def test_most_uncovered_product_questions_are_refused():
+    questions = read_questions("eval_questions_products.json")
+    answered = [item["question"] for item in questions if retrieve(item["question"])["found"]]
+
+    # 17 of the 24 were answered before the two rules. docs/retrieval_eval.md names the 5 that remain.
+    assert len(answered) <= 5, answered
 
 
 # -------------------------------------------------------------- the threshold

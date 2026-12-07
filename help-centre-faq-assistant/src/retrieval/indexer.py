@@ -5,6 +5,8 @@ Responsibilities:
     * ``Indexer``        -> build a TF-IDF index over the articles and search it.
                             A score is the cosine similarity, scaled down
                             for a question with words that no article uses.
+                            An article that matches a question only on a
+                            product's name gets no score.
     * ``build_index``    -> convenience wrapper that loads + builds in one call.
 
 The index uses scikit-learn's ``TfidfVectorizer``, which is one of the
@@ -42,6 +44,20 @@ COMMON_WORDS: list[str] = (
     "please any some also just very too "                           # fillers
     "what which who whom why"                                       # no topic in these
 ).split()
+
+# The products the shop sells and the words customers use for each of them.
+# A product's name says which product a question is about. It does not say
+# what is asked, so a name alone never earns an article a score (see
+# ``Indexer.can_answer``). A new product needs a line here.
+PRODUCT_WORDS: dict[str, tuple[str, ...]] = {
+    "Aurora Buds": ("buds", "earbuds", "earbud", "earphones"),
+    "Aurora Pulse": ("pulse", "smartwatch", "watch"),
+}
+BRAND_WORDS: tuple[str, ...] = ("aurora",)
+NAME_WORDS: frozenset[str] = frozenset(BRAND_WORDS).union(*PRODUCT_WORDS.values())
+
+# The articles in this category describe one product each.
+PRODUCT_CATEGORY: str = "product"
 
 # Keys every article must have. The text fields must not be empty.
 TEXT_FIELDS: tuple[str, ...] = ("article_id", "title", "category", "section", "content")
@@ -124,6 +140,11 @@ def article_text(article: Article) -> str:
     return " ".join([article["title"], " ".join(article["keywords"]), article["content"]])
 
 
+def products_named(words: set[str]) -> set[str]:
+    """The products that a set of words names, by their keys in ``PRODUCT_WORDS``."""
+    return {product for product, names in PRODUCT_WORDS.items() if words.intersection(names)}
+
+
 class Indexer:
     """A TF-IDF index over the help articles.
 
@@ -132,12 +153,17 @@ class Indexer:
         vectorizer: The fitted ``TfidfVectorizer``. It holds the vocabulary
             and turns a question into the same kind of vector as an article.
         matrix: One row of TF-IDF weights per article, each of length 1.
+        article_words: The distinct single words of each article.
+        article_products: The product each article in the product category
+            describes, as a set. Empty for every other article.
     """
 
     def __init__(self, articles: list[Article] | None = None) -> None:
         self.articles: list[Article] = articles or []
         self.vectorizer: TfidfVectorizer | None = None
         self.matrix: Any | None = None
+        self.article_words: list[set[str]] = []
+        self.article_products: list[set[str]] = []
         self._split: Any | None = None  # the vectorizer's own way of splitting text into terms
 
     def build(self, articles: list[Article] | None = None) -> "Indexer":
@@ -161,11 +187,25 @@ class Indexer:
             article_text(article) for article in self.articles
         )
         self._split = self.vectorizer.build_analyzer()
+        self.article_words = [self.words_of(article_text(article)) for article in self.articles]
+        self.article_products = [
+            products_named(words) if article["category"] == PRODUCT_CATEGORY else set()
+            for article, words in zip(self.articles, self.article_words)
+        ]
         return self
 
     def is_built(self) -> bool:
         """Return whether the index has been built."""
         return self.matrix is not None
+
+    def words_of(self, text: str) -> set[str]:
+        """The distinct single words of ``text``, taken the way the index takes them.
+
+        Lower case, with the common words dropped. Pairs of words are left out.
+        """
+        if self._split is None:
+            raise RuntimeError("call build() before words_of()")
+        return {term for term in self._split(text) if " " not in term}
 
     def known_share(self, query: str) -> float:
         """Share of the words in ``query`` that occur in at least one article.
@@ -179,11 +219,29 @@ class Indexer:
         if self.vectorizer is None or self._split is None:
             raise RuntimeError("call build() before known_share()")
 
-        words = {term for term in self._split(query) if " " not in term}  # single words, not pairs
+        words = self.words_of(query)
         if not words:
             return 0.0
         known = sum(1 for word in words if word in self.vectorizer.vocabulary_)
         return known / len(words)
+
+    def can_answer(self, position: int, words: set[str]) -> bool:
+        """Whether the article at ``position`` may score for a question with these words.
+
+        Two cases are ruled out. In both, the match is on a product's name
+        and not on what is asked:
+
+        * The only words shared are product names. "What is the price of
+          Aurora Buds?" shares nothing else with the pairing article.
+        * The article describes one product and the question names only
+          the other. "How long does the smartwatch battery last?" is not
+          answered by the article on the Aurora Buds battery.
+        """
+        shared = words & self.article_words[position]
+        if not shared - NAME_WORDS:
+            return False
+        described, asked = self.article_products[position], products_named(words)
+        return not (described and asked and not described & asked)
 
     def search(self, query: str, top_k: int = 3) -> list[tuple[int, float]]:
         """Score every article against ``query`` and return the best ones.
@@ -192,6 +250,7 @@ class Indexer:
         The vectorizer drops a word it has never seen, so on its own the
         cosine only says how well an article matches the part of the query
         the index understood. The multiplication counts the rest against it.
+        An article that ``can_answer`` rules out scores 0.
 
         Returns:
             Up to ``top_k`` pairs of (position of the article in
@@ -206,6 +265,10 @@ class Indexer:
         # Every row has length 1, so this dot product is the cosine similarity.
         cosine = (self.matrix @ query_vector.T).toarray().ravel()
         scores = cosine * self.known_share(query)
+        words = self.words_of(query)
+        for position in range(len(scores)):
+            if scores[position] > 0 and not self.can_answer(position, words):
+                scores[position] = 0.0
         # Best score first. On a tie the earlier article wins, so the order is stable.
         order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
         return [(i, float(scores[i])) for i in order[:top_k] if scores[i] > 0]
