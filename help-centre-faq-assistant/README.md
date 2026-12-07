@@ -113,8 +113,8 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | -------- | ------- | ----------- |
 | `LLM_API_KEY` | *(empty)* | LLM API key; empty runs in deterministic stub mode. |
 | `LLM_MODEL` | `gpt-4o-mini` | Model identifier for the dialogue LLM. |
-| `MIN_RETRIEVAL_SCORE` | `0.45` | Minimum similarity score for a result to surface. |
-| `RETRIEVAL_TOP_K` | `5` | Candidate count returned before ranking. |
+| `MIN_RETRIEVAL_SCORE` | `0.10` | Minimum similarity score for a result to surface. |
+| `RETRIEVAL_TOP_K` | `3` | Candidate count returned before ranking. |
 | `MAX_HISTORY_TURNS` | `10` | Rolling conversation history length. |
 | `LOG_DIR` | `logs` | Transcript output directory. |
 

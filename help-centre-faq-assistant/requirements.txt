@@ -17,7 +17,7 @@ python-dotenv==1.2.1
 
 # --- Retrieval (Member 1) ---
 # Light, reproducible defaults used by the scaffold's fallback indexer.
-scikit-learn==1.9.1
+scikit-learn==1.7.2
 # Optional, heavier alternatives used when available (lazy-imported):
 # sentence-transformers==3.0.1
 # faiss-cpu==1.10.0
