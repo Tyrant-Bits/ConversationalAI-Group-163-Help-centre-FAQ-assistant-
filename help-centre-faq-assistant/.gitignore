@@ -17,6 +17,7 @@ venv/
 env/
 
 # --- Logs & generated runtime data ---
+data/runtime/
 logs/
 !logs/
 !logs/.gitkeep
