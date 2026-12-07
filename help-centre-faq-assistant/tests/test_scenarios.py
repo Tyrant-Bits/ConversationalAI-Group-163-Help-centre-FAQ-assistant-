@@ -1,53 +1,67 @@
 """Core conversational scenarios (Member 4).
 
-Five end-to-end scenarios that exercise the intended Phase I behaviour. These
-are intentionally written as pytest stubs (``TODO`` + ``pytest.skip`` /
-``xfail``-style markers) so the suite *collects and passes* while the
-business logic is still stubbed.
+These are interim contract-level checks, marked xfail until the module PRs
+merge. They will be replaced by end-to-end tests through ``handle_message`` in
+the later release step (Member 4's step 5).
 """
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
+from src.contracts import TICKET_ID_PATTERN
 from src.dialogue import handle_message
 from src.retrieval import retrieve
 from src.services import create_ticket
 
 SESSION = "scen-session"
 
+WAITING = pytest.mark.xfail(strict=False, reason="waiting for module merges")
 
+
+@WAITING
 @pytest.mark.scenario
-def test_scenario_1_faq_password_reset() -> None:
-    """User asks how to reset their password -> a confident FAQ match."""
-    # TODO(Member 4): assert retrieve() surfaces the account FAQ above
-    # MIN_RETRIEVAL_SCORE and that handle_message returns a citation.
-    result = retrieve("how do I reset my password", top_k=1)
-    assert isinstance(result, list)
-    pytest.skip("Pending Member 1 retrieval implementation.")
+def test_scenario_1_faq_answer_has_source(eval_questions) -> None:
+    """A direct FAQ question retrieves its expected source article."""
+    question = next(q for q in eval_questions if q["kind"] == "direct")
+    outcome = retrieve(question["question"])
+    assert outcome["found"] is True
+    assert outcome["results"][0]["article_id"] == question["expected_article_id"]
 
 
+@WAITING
 @pytest.mark.scenario
-def test_scenario_2_order_delivery_query() -> None:
-    """User asks about delivery time -> order/shipping FAQ match."""
-    # TODO(Member 4): assert the delivery FAQ is retrieved with a citation.
-    result = retrieve("how long does delivery take", top_k=1)
-    assert isinstance(result, list)
-    pytest.skip("Pending Member 1 retrieval implementation.")
+def test_scenario_2_unanswerable_question_is_not_found(eval_questions) -> None:
+    """Questions outside the knowledge base produce no confident result."""
+    for question in eval_questions:
+        if question["kind"] in ("missing", "out_of_domain"):
+            outcome = retrieve(question["question"])
+            assert outcome["found"] is False
+            assert outcome["results"] == []
 
 
+@WAITING
 @pytest.mark.scenario
 def test_scenario_3_ticket_creation_confirmed() -> None:
-    """User confirms a ticket -> create_ticket(confirmed=True) creates it."""
-    # TODO(Member 4): assert a ticket dict with an id is returned.
-    preview = create_ticket(
-        email="jane.doe@example.com",
-        category="account",
-        summary="Unable to reset account password after two attempts.",
-        confirmed=False,
-    )
-    assert preview["status"] == "pending_confirmation"
-    pytest.skip("Pending Member 3 confirmed-creation implementation.")
+    """A confirmed ticket is created and can be retrieved by id."""
+    payload = {
+        "email": "priya@example.com",
+        "category": "shipping",
+        "summary": "The parcel has not arrived yet.",
+    }
+    assert create_ticket(payload)["status"] == "pending_confirmation"
+    created = create_ticket(payload, confirmed=True)
+    assert created["status"] == "success"
+    ticket_id = created["data"]["ticket_id"]
+    assert re.fullmatch(TICKET_ID_PATTERN, ticket_id)
+
+    from src.services import get_ticket
+
+    found = get_ticket(ticket_id)
+    assert found["status"] == "success"
+    assert found["data"]["email"] == "priya@example.com"
 
 
 @pytest.mark.scenario
