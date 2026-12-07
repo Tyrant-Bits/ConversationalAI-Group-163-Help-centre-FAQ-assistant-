@@ -1,10 +1,11 @@
 """Retrieval package (Member 1).
 
-Loads ``data/help_articles.json``, builds a search index, and exposes
-``retrieve(query, top_k)`` with a confidence threshold and citation metadata.
+Loads ``data/help_articles.json``, builds a TF-IDF index, and exposes
+``retrieve(query, top_k, min_score)``, which returns the shared contract's
+``RetrievalOutcome``.
 
 Public API:
-    from src.retrieval import build_index, Indexer, Retriever
+    from src.retrieval import retrieve, Retriever, Indexer, build_index, load_articles
 """
 
 from src.retrieval.indexer import Indexer, build_index, load_articles
