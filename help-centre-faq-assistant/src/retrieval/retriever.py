@@ -24,21 +24,33 @@ DEFAULT_TOP_K: int = 3
 HIT_FIELDS: tuple[str, ...] = ("article_id", "title", "category", "section", "content")
 
 
+def _in_range(value: float, name: str, given: object) -> float:
+    """Return ``value`` if a score can be compared with it, else raise ValueError."""
+    # Written this way round so that nan fails as well: every comparison with nan is False.
+    if not 0.0 <= value <= 1.0:
+        raise ValueError(f"{name} must be between 0 and 1, got {given!r}")
+    return value
+
+
 def resolve_min_score(min_score: float | None = None) -> float:
     """Return the threshold to apply.
 
     The first of these that has a value wins: the ``min_score`` argument,
     the environment variable ``MIN_RETRIEVAL_SCORE``, ``DEFAULT_MIN_SCORE``.
+    A score is always from 0 to 1, so a threshold outside that range, or
+    one that is not a number, raises ValueError: 45 would refuse every
+    question and -1 would answer every one, without a word of warning.
     """
     if min_score is not None:
-        return float(min_score)
+        return _in_range(float(min_score), "min_score", min_score)
     raw = os.getenv(ENV_MIN_SCORE, "").strip()
     if not raw:
         return DEFAULT_MIN_SCORE
     try:
-        return float(raw)
+        value = float(raw)
     except ValueError:
         raise ValueError(f"{ENV_MIN_SCORE} must be a number such as 0.2, got {raw!r}") from None
+    return _in_range(value, ENV_MIN_SCORE, raw)
 
 
 def resolve_top_k(top_k: int | None = None) -> int:

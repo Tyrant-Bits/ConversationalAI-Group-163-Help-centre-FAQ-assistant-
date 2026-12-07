@@ -217,6 +217,28 @@ def test_unusable_threshold_setting_is_reported(monkeypatch):
         retrieve("return window")
 
 
+# A score is from 0 to 1. 45 and nan would refuse every question, -1 would answer every one.
+@pytest.mark.parametrize("value", ["45", "-1", "1.01", "nan", "inf"])
+def test_threshold_setting_outside_0_to_1_is_reported(monkeypatch, value):
+    monkeypatch.setenv("MIN_RETRIEVAL_SCORE", value)
+
+    with pytest.raises(ValueError, match="MIN_RETRIEVAL_SCORE must be between 0 and 1"):
+        retrieve("return window")
+
+
+@pytest.mark.parametrize("value", [45, -1, float("nan")])
+def test_threshold_argument_outside_0_to_1_is_reported(value):
+    with pytest.raises(ValueError, match="min_score must be between 0 and 1"):
+        retrieve("return window", min_score=value)
+
+
+def test_thresholds_of_0_and_1_are_allowed():
+    question = DIRECT[0]["question"]
+
+    assert retrieve(question, min_score=0)["found"] is True
+    assert retrieve(question, min_score=1)["found"] is False
+
+
 # ------------------------------------------------------ how many are returned
 
 MANY_MATCHES = "return refund delivery warranty order"  # words from more than five articles
