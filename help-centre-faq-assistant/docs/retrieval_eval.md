@@ -1,10 +1,12 @@
 # Retrieval measurements and the answer threshold
 
-Measured on 6 December 2026, with the code and data of the commit that adds this file.
+Measured on 7 December 2026, with the code and data of the commit that last changed this file.
 
 ## Result
 
 `DEFAULT_MIN_SCORE` is **0.10**. `retrieve` answers when the best article scores at or above it, and reports `found: False` otherwise, which the assistant turns into the offer of a ticket.
+
+On the two general question files this gives no false answer. Questions that name a product are the exception: 17 of 24 that no article covers are answered from an unrelated article. See "Questions that name a product" and Limits.
 
 ## Reproduce
 
@@ -12,6 +14,7 @@ From `help-centre-faq-assistant/`:
 
     python scripts/eval_retrieval.py
     python scripts/eval_retrieval.py --questions data/eval_questions_check.json
+    python scripts/eval_retrieval.py --questions data/eval_questions_products.json
 
 Add `--details` for one line per question, or `--step 0.01` for a finer threshold table.
 
@@ -25,10 +28,11 @@ Add `--details` for one line per question, or `--step 0.01` for a finer threshol
 | needless tickets | questions an article covers whose best score falls below the threshold |
 | wrong article | questions an article covers that are answered from a different article |
 
-Two question files are measured:
+Three question files are measured:
 
 - `data/eval_questions.json`, 42 questions. The article keywords were written with these questions in view, so its figures are optimistic.
-- `data/eval_questions_check.json`, 27 questions. Written after the keywords and not used to choose them, with the one exception noted under Limits. This is the fairer picture of a question the module has never seen.
+- `data/eval_questions_check.json`, 27 questions. Written after the keywords and not used to choose them, with the exceptions noted under Limits. This is the fairer picture of a question the module has never seen.
+- `data/eval_questions_products.json`, 24 questions that name a product and that no article covers. Added after the review of the module showed that neither file above has such a question.
 
 ## Labelled questions
 
@@ -126,9 +130,51 @@ Two question files are measured:
     needless tickets: questions an article covers whose best score falls below it
     wrong article: questions an article covers that are answered from a different article
 
+## Questions that name a product
+
+    24 labelled questions from eval_questions_products.json, 15 articles, default threshold 0.10
+
+    No article covers any question in this file, so there is no ranking to measure.
+
+    Best score per question, by kind
+
+    | kind          |  n |  min   | median |  max   |
+    |---------------|---:|-------:|-------:|-------:|
+    | missing       | 24 | 0.0565 | 0.1315 | 0.2180 |
+
+    The error rates at each threshold
+
+    | threshold | false answers   | needless tickets | wrong article   |
+    |----------:|----------------:|-----------------:|----------------:|
+    |      0.05 | 24 of 24 (100%) |                - |               - |
+    |      0.10 | 17 of 24 ( 71%) |                - |               - |  <- default
+    |      0.15 |  7 of 24 ( 29%) |                - |               - |
+    |      0.20 |  3 of 24 ( 12%) |                - |               - |
+    |      0.25 |  0 of 24 (  0%) |                - |               - |
+    |      0.30 |  0 of 24 (  0%) |                - |               - |
+    |      0.35 |  0 of 24 (  0%) |                - |               - |
+    |      0.40 |  0 of 24 (  0%) |                - |               - |
+    |      0.45 |  0 of 24 (  0%) |                - |               - |
+    |      0.50 |  0 of 24 (  0%) |                - |               - |
+    |      0.55 |  0 of 24 (  0%) |                - |               - |
+    |      0.60 |  0 of 24 (  0%) |                - |               - |
+    |      0.65 |  0 of 24 (  0%) |                - |               - |
+    |      0.70 |  0 of 24 (  0%) |                - |               - |
+    |      0.75 |  0 of 24 (  0%) |                - |               - |
+    |      0.80 |  0 of 24 (  0%) |                - |               - |
+    |      0.85 |  0 of 24 (  0%) |                - |               - |
+    |      0.90 |  0 of 24 (  0%) |                - |               - |
+    |      0.95 |  0 of 24 (  0%) |                - |               - |
+
+    false answers: questions no article covers whose best score reaches the threshold
+    needless tickets: questions an article covers whose best score falls below it
+    wrong article: questions an article covers that are answered from a different article
+
+17 of the 24 are answered at 0.10, each from an article that does not hold the answer. "What is the price of Aurora Buds?" scores 0.2180 and is answered from the Bluetooth pairing article. The product names are rare words that only the three product articles use, so a question that shares nothing but the name with an article scores as high as a real question: the lowest direct question in the labelled file scores 0.1916. No threshold separates the two. The first value in this table with no false answer is 0.25, and at 0.25 the labelled file already refuses 17 of 30 questions that an article covers.
+
 ## Why 0.10
 
-An invented answer is worse than a needless ticket, so the first test of a threshold is its false-answer count. 0.05 fails it on both files (2 of 12 and 4 of 12). 0.10 is the lowest value in the table with no false answer on either file, and going higher gains nothing on that count while it sends answerable questions to a ticket: at 0.15 the assistant refuses 6 of 30 labelled and 10 of 15 check questions that an article covers. At 0.10 the check file shows the price that remains: 4 of 15 covered questions are refused and 2 of 15 are answered from the wrong article. The highest score of an uncovered check question is 0.0905, so the margin below 0.10 is thin. A deployment that fears a wrong answer more than a ticket can set `MIN_RETRIEVAL_SCORE` higher without a code change.
+An invented answer is worse than a needless ticket, so the first test of a threshold is its false-answer count. 0.05 fails it on both general files (2 of 12 and 4 of 12). 0.10 is the lowest value in the table with no false answer on either of them, and going higher gains nothing on that count while it sends answerable questions to a ticket: at 0.15 the assistant refuses 6 of 30 labelled and 10 of 15 check questions that an article covers. At 0.10 the check file shows the price that remains: 4 of 15 covered questions are refused and 2 of 15 are answered from the wrong article. The highest score of an uncovered check question is 0.0905, so the margin below 0.10 is thin. A deployment that fears a wrong answer more than a ticket can set `MIN_RETRIEVAL_SCORE` higher without a code change.
 
 ## How the scores got here
 
@@ -145,6 +191,7 @@ The first row is the reason the scaffold's 0.45 could not stay: TF-IDF ignores w
 ## Limits
 
 - The keywords were tuned on the labelled file. Its Recall@1 of 1.00 is not what a new question gets. The check file's 0.67 at rank 1 and 0.93 within the first three is closer.
-- The check file is small, and it is not perfectly clean: the keyword "pay for delivery" was removed after that file showed it caused a false answer. Nothing else was changed in response to it. With 12 uncovered questions, one question moves the false-answer rate by 8 points.
+- The check file is small and it is not a blind test. One person wrote the keywords and then the check questions. The review found five keywords from the keyword commit (tablet, too late, returning, delivery charge, account) that match words of a check question and of no labelled question. Without those five the check file's Recall@1 is 0.53 and not 0.67. The keyword "pay for delivery" was removed after that file showed it caused a false answer. A set written by someone who has not seen the keywords is still to be measured. With 12 uncovered questions, one question moves the false-answer rate by 8 points.
+- A question that names a product is matched on the name. 17 of the 24 questions in `data/eval_questions_products.json` get an answer from an article that does not hold it, and a higher threshold cannot fix that without refusing real questions. Neither of the first two files has an uncovered question that names a product, so their "0 of 12" says nothing about this case.
 - TF-IDF matches words, not meaning. "My smartwatch will not turn on any more, can I get a replacement?" does not reach the warranty claim article (rank 14). There is no stemming either, so "ship" and "shipping" are different words.
 - A long question full of words the articles never use is pushed towards a ticket by the known-word share, even when one article covers it.

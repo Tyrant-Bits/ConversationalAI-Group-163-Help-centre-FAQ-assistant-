@@ -17,7 +17,7 @@ from src.retrieval import load_articles, retrieve
 from src.retrieval import retriever as retriever_module
 from src.retrieval.indexer import ARTICLES_PATH, DATA_DIR, Indexer, build_index
 
-QUESTION_FILES = ("eval_questions.json", "eval_questions_check.json")
+QUESTION_FILES = ("eval_questions.json", "eval_questions_check.json", "eval_questions_products.json")
 
 
 def read_questions(name):
@@ -106,11 +106,18 @@ def test_question_file_is_labelled_consistently(name):
             assert item["expected_article_id"] is None
 
 
-def test_check_questions_are_not_the_labelled_ones():
-    labelled = {item["question"].lower() for item in QUESTIONS}
-    check = {item["question"].lower() for item in read_questions("eval_questions_check.json")}
+def test_no_question_is_in_two_files():
+    questions = [item["question"].lower() for name in QUESTION_FILES for item in read_questions(name)]
 
-    assert not labelled & check
+    assert len(set(questions)) == len(questions)
+
+
+def test_product_questions_are_all_uncovered_and_name_a_product():
+    names = ("buds", "earbuds", "pulse", "smartwatch")
+
+    for item in read_questions("eval_questions_products.json"):
+        assert item["answerable"] is False
+        assert any(name in item["question"].lower() for name in names)
 
 
 # ------------------------------------------------------- answers and refusals

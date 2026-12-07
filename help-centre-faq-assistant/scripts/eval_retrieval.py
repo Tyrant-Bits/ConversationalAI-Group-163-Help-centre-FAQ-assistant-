@@ -6,6 +6,7 @@ Run from the project folder:
     python scripts/eval_retrieval.py --step 0.01  # a finer threshold table
     python scripts/eval_retrieval.py --details    # one line per question as well
     python scripts/eval_retrieval.py --questions data/eval_questions_check.json
+    python scripts/eval_retrieval.py --questions data/eval_questions_products.json
 
 It goes through ``retrieve``, the same function the assistant calls, with a
 threshold of 0.0, so every score is seen and nothing is cut off. It only
@@ -14,6 +15,8 @@ reads the data files and prints; it changes nothing.
 ``data/eval_questions.json`` is the set the keywords were written against.
 ``data/eval_questions_check.json`` was not used for that, so it is the fairer
 picture of questions the module has never seen.
+``data/eval_questions_products.json`` holds questions that name a product and
+that no article covers, such as "What is the price of Aurora Buds?".
 """
 
 from __future__ import annotations
@@ -92,6 +95,9 @@ def thresholds(step: float) -> list[float]:
 
 def print_ranking(rows: list[dict]) -> None:
     answerable = [row for row in rows if row["answerable"]]
+    if not answerable:
+        print("No article covers any question in this file, so there is no ranking to measure.")
+        return
     print("Ranking, over the questions the articles can answer (threshold 0.0)\n")
     print("| questions  |  n | Recall@1 | Recall@3 |  MRR  |")
     print("|------------|---:|---------:|---------:|------:|")
