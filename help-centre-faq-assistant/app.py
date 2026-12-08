@@ -77,21 +77,71 @@ def run_streamlit() -> None:
         run_cli()
         return
 
+    if "session_id" not in st.session_state:
+        st.session_state.session_id = uuid.uuid4().hex
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+    if "last_result" not in st.session_state:
+        st.session_state.last_result = None
+
+    def send(text: str) -> None:
+        result = run_turn(st.session_state.session_id, text)
+        st.session_state.messages.append({"role": "user", "content": text})
+        st.session_state.messages.append({
+            "role": "assistant",
+            "content": result["reply"],
+            "citations": result["citations"],
+            "action": result["action_taken"],
+            "sources": format_sources(result),
+        })
+        st.session_state.last_result = result
+
     st.title("Help-Centre FAQ Assistant")
-    st.caption("Group 163 — Phase I scaffold")
+    st.caption(f"{SHOP_NAME} — Group 163")
 
-    if "history" not in st.session_state:
-        st.session_state.history = []
+    outage = st.sidebar.toggle("Simulate ticket-system outage", key="outage")
+    set_failure_mode("unavailable" if outage else None)
 
-    if message := st.chat_input():
-        st.session_state.history.append(("user", message))
-        response = handle_message("default", message)
-        st.session_state.history.append(("assistant", response.get("reply", "")))
-        for source in format_sources(response):
-            st.info(source)
+    if message := st.chat_input("Ask a question or type a ticket request"):
+        send(message)
 
-    for role, text in st.session_state.history:
-        st.chat_message(role).write(text)
+    last_result = st.session_state.last_result
+    if last_result is not None and last_result["state_snapshot"]["step"] == "confirm":
+        slots = last_result["state_snapshot"]["slots"]
+        with st.container(border=True):
+            st.write("**Ticket draft**")
+            st.write(f"Email: {slots.get('email', '')}")
+            st.write(f"Category: {slots.get('category', '')}")
+            st.write(f"Summary: {slots.get('summary', '')}")
+            if slots.get("order_id"):
+                st.write(f"Order id: {slots['order_id']}")
+            if st.button("Yes, create it", key="confirm_yes"):
+                send("yes")
+                st.rerun()
+            if st.button("No, cancel", key="confirm_no"):
+                send("no")
+                st.rerun()
+
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.write(message["content"])
+            if message["role"] == "assistant":
+                for source in message["sources"]:
+                    st.caption(source)
+                st.caption(f"action: {message['action']}")
+
+    st.sidebar.caption(f"Session: {st.session_state.session_id}")
+    if st.sidebar.button("New session", key="new_session"):
+        reset_session(st.session_state.session_id)
+        st.session_state.session_id = uuid.uuid4().hex
+        st.session_state.messages = []
+        st.session_state.last_result = None
+        st.rerun()
+    with st.sidebar.expander("Conversation state"):
+        if st.session_state.last_result is None:
+            st.write("No conversation yet.")
+        else:
+            st.json(st.session_state.last_result["state_snapshot"])
 
 
 def main() -> None:
