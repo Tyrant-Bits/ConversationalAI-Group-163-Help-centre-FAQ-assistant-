@@ -21,9 +21,11 @@ def _clear_failure_mode() -> None:
 
 @pytest.fixture(autouse=True)
 def isolated_ticket_store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    """Give every test an empty ticket store and no forced service failure."""
+    """Give every test an empty ticket store and no settings from the shell."""
     monkeypatch.setenv("TICKETS_PATH", str(tmp_path / "tickets.json"))
     monkeypatch.delenv("SERVICE_FAILURE_MODE", raising=False)
+    monkeypatch.delenv("MIN_RETRIEVAL_SCORE", raising=False)
+    monkeypatch.delenv("RETRIEVAL_TOP_K", raising=False)
     _clear_failure_mode()
     yield
     _clear_failure_mode()
