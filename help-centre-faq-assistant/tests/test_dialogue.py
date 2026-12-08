@@ -294,6 +294,43 @@ def test_n2_service_outage_does_not_report_ticket_id_and_confirmation_can_retry(
     assert "TKT-9001" in recovered["reply"]
 
 
+@pytest.mark.parametrize("retry", ["yes", "please try again now"])
+def test_outage_at_the_preview_does_not_take_the_next_message_as_the_summary(retry: str) -> None:
+    class PreviewDownOnce(FakeTicketService):
+        """The preview call fails once with an outage, then works."""
+
+        preview_down = True
+
+        def create_ticket(self, payload: dict[str, Any], confirmed: bool = False):
+            if not confirmed and self.preview_down:
+                self.preview_down = False
+                self.create_calls.append((deepcopy(payload), confirmed))
+                return service_result(
+                    "error",
+                    error_code="service_unavailable",
+                    error_message="The ticket system is not responding right now. Nothing was changed.",
+                )
+            return super().create_ticket(payload, confirmed)
+
+    assistant, service, _ = make_orchestrator(service=PreviewDownOnce())
+    summary = "The parcel has not arrived yet"
+
+    assistant.handle_message("preview", "Please create a support ticket for me")
+    assistant.handle_message("preview", "priya@example.com")
+    failed = assistant.handle_message("preview", summary)
+
+    assert failed["action_taken"] == "service_error"
+    assert failed["state_snapshot"]["awaiting"] is None
+    assert failed["state_snapshot"]["slots"]["summary"] == summary
+
+    retried = assistant.handle_message("preview", retry)
+
+    assert retried["action_taken"] == "asked_confirmation"
+    assert retried["state_snapshot"]["pending_confirmation"] is True
+    assert retried["state_snapshot"]["slots"]["summary"] == summary
+    assert [confirmed for _, confirmed in service.create_calls] == [False, False]
+
+
 def test_n3_nonexistent_ticket_id_reports_not_found() -> None:
     assistant, _, _ = make_orchestrator()
 
