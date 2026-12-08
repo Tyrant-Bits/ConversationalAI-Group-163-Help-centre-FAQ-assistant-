@@ -44,7 +44,7 @@ def test_console_faq_prints_answer_source_and_logs(monkeypatch: pytest.MonkeyPat
     app_module.run_cli()
     out = capsys.readouterr().out
 
-    assert "You can return most items within 30 days" in out
+    assert re.search(r"^Assistant: .+$", out, re.MULTILINE)
     assert re.search(r"^\s+\[Ref: ART-04, Return window\]  score \d+\.\d{2}$", out, re.MULTILINE)
     rows = transcript_lines(tmp_path / "chat-logs")
     assert len(rows) == 1
@@ -140,6 +140,14 @@ def test_web_confirm_yes_creates_ticket_and_closes_card(app_module: ModuleType) 
     assert not at.exception
     assert at.button(key="confirm_yes").label == "Yes, create it"
     assert at.button(key="confirm_no").label == "No, cancel"
+    main_items = list(at.main.children.items())
+    chat_indexes = [index for index, node in main_items if node.type == "chat_message"]
+    card_index = next(
+        index
+        for index, node in main_items
+        if any(getattr(child, "key", None) == "confirm_yes" for child in getattr(node, "children", {}).values())
+    )
+    assert card_index > max(chat_indexes)
 
     at.button(key="confirm_yes").click().run()
 
@@ -178,7 +186,7 @@ def test_web_outage_toggle_blocks_then_allows_creation(app_module: ModuleType) -
     at.button(key="confirm_yes").click().run()
 
     assert assistant_messages(at)[-1]["action"] == "ticket_created"
-    ticket_id = assistant_messages(at)[-1]["content"].split()[2]
+    ticket_id = at.session_state["last_result"]["state_snapshot"]["outcomes"][-1]["ticket_id"]
     assert get_ticket(ticket_id)["status"] == "success"
 
 

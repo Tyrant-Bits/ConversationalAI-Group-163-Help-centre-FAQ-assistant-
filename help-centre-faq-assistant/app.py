@@ -90,7 +90,6 @@ def run_streamlit() -> None:
         st.session_state.messages.append({
             "role": "assistant",
             "content": result["reply"],
-            "citations": result["citations"],
             "action": result["action_taken"],
             "sources": format_sources(result),
         })
@@ -104,6 +103,14 @@ def run_streamlit() -> None:
 
     if message := st.chat_input("Ask a question or type a ticket request"):
         send(message)
+
+    for entry in st.session_state.messages:
+        with st.chat_message(entry["role"]):
+            st.write(entry["content"])
+            if entry["role"] == "assistant":
+                for source in entry["sources"]:
+                    st.caption(source)
+                st.caption(f"action: {entry['action']}")
 
     last_result = st.session_state.last_result
     if last_result is not None and last_result["state_snapshot"]["step"] == "confirm":
@@ -121,14 +128,6 @@ def run_streamlit() -> None:
             if st.button("No, cancel", key="confirm_no"):
                 send("no")
                 st.rerun()
-
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.write(message["content"])
-            if message["role"] == "assistant":
-                for source in message["sources"]:
-                    st.caption(source)
-                st.caption(f"action: {message['action']}")
 
     st.sidebar.caption(f"Session: {st.session_state.session_id}")
     if st.sidebar.button("New session", key="new_session"):
