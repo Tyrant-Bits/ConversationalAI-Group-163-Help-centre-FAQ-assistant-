@@ -13,4 +13,6 @@ python app.py          # console chat
 pytest -q
 ```
 
+Use `python3.10` or `python3.12` for the venv command, whichever is available.
+
 See `help-centre-faq-assistant/README.md` for full setup, configuration, tests, transcripts, module ownership, lab notes, and limitations.

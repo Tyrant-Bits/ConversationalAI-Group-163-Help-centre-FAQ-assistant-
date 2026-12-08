@@ -6,7 +6,7 @@ The assistant uses no language model and makes no network calls. All shop data, 
 
 ## Requirements
 
-- Python 3.10 or newer
+- Python 3.10 or newer (tested on 3.10 and 3.12)
 - A virtual environment
 
 ## Setup
@@ -137,8 +137,8 @@ Steps for the lab terminal:
 
 ```bash
 python3 --version
-git clone <repo URL>
-cd help-centre-faq-assistant
+git clone https://github.com/Tyrant-Bits/ConversationalAI-Group-163-Help-centre-FAQ-assistant-.git
+cd ConversationalAI-Group-163-Help-centre-FAQ-assistant-/help-centre-faq-assistant
 git checkout assignment-1
 python3 -m venv .venv && . .venv/bin/activate
 python -m pip install -r requirements.txt
