@@ -18,10 +18,10 @@ env/
 
 # --- Logs & generated runtime data ---
 data/runtime/
-logs/
-!logs/
+logs/*
 !logs/.gitkeep
 !logs/transcripts/
+logs/transcripts/*
 !logs/transcripts/.gitkeep
 
 # --- Tooling / editor ---
