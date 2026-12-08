@@ -1,8 +1,10 @@
-"""Core conversational scenarios (Member 4).
+"""End-to-end scenarios S1 to S5 from the work plan.
 
-These are interim contract-level checks, marked xfail until the module PRs
-merge. They will be replaced by end-to-end tests through ``handle_message`` in
-the later release step (Member 4's step 5).
+Every test talks to the assistant through ``handle_message`` with the real
+retrieval, rules and ticket service. A test compares the ``action_taken`` of
+each turn with the expected one, then checks the facts listed for that
+scenario. Reply wording is not compared, apart from the few markers the plan
+names.
 """
 
 from __future__ import annotations
@@ -13,73 +15,96 @@ import pytest
 
 from src.contracts import TICKET_ID_PATTERN
 from src.dialogue import handle_message
-from src.retrieval import retrieve
-from src.services import create_ticket
+from src.services import get_ticket
 
-SESSION = "scen-session"
-
-WAITING = pytest.mark.xfail(strict=False, reason="waiting for module merges")
+pytestmark = pytest.mark.scenario
 
 
-@WAITING
-@pytest.mark.scenario
-def test_scenario_1_faq_answer_has_source(eval_questions) -> None:
-    """A direct FAQ question retrieves its expected source article."""
+def actions(results) -> list[str]:
+    return [result["action_taken"] for result in results]
+
+
+def test_s1_faq_answer_with_citation(session_id, eval_questions, record) -> None:
     question = next(q for q in eval_questions if q["kind"] == "direct")
-    outcome = retrieve(question["question"])
-    assert outcome["found"] is True
-    assert outcome["results"][0]["article_id"] == question["expected_article_id"]
+    turns = [question["question"]]
+    expected = ["answered"]
+
+    results = [handle_message(session_id, turn) for turn in turns]
+
+    record("S1", "FAQ answer with its source", turns, expected, actions(results),
+           also="The cited article is the labelled one. The reply carries a [Ref: ...] line.")
+    assert actions(results) == expected
+    assert results[0]["citations"][0]["article_id"] == question["expected_article_id"]
+    assert "[Ref: " in results[0]["reply"]
 
 
-@WAITING
-@pytest.mark.scenario
-def test_scenario_2_unanswerable_question_is_not_found(eval_questions) -> None:
-    """Questions outside the knowledge base produce no confident result."""
-    for question in eval_questions:
-        if question["kind"] in ("missing", "out_of_domain"):
-            outcome = retrieve(question["question"])
-            assert outcome["found"] is False
-            assert outcome["results"] == []
+def test_s2_no_answer_then_ticket(session_id, drive_to_confirm, record) -> None:
+    turns, results = drive_to_confirm(session_id)
+    turns.append("yes")
+    results.append(handle_message(session_id, "yes"))
+    # one offer, then a question for each missing detail, then the draft, then the ticket
+    asked = len(results) - 3
+    expected = ["offered_ticket"] + ["asked_slot"] * asked + ["asked_confirmation", "ticket_created"]
 
-
-@WAITING
-@pytest.mark.scenario
-def test_scenario_3_ticket_creation_confirmed() -> None:
-    """A confirmed ticket is created and can be retrieved by id."""
-    payload = {
-        "email": "priya@example.com",
-        "category": "shipping",
-        "summary": "The parcel has not arrived yet.",
-    }
-    assert create_ticket(payload)["status"] == "pending_confirmation"
-    created = create_ticket(payload, confirmed=True)
-    assert created["status"] == "success"
-    ticket_id = created["data"]["ticket_id"]
+    ticket_id = results[-1]["state_snapshot"]["outcomes"][-1]["ticket_id"]
+    record("S2", "No answer, then a ticket over several turns", turns, expected, actions(results),
+           also="The id in the reply is the one the service returned, and the ticket is in the store.")
+    assert actions(results) == expected
     assert re.fullmatch(TICKET_ID_PATTERN, ticket_id)
-
-    from src.services import get_ticket
-
-    found = get_ticket(ticket_id)
-    assert found["status"] == "success"
-    assert found["data"]["email"] == "priya@example.com"
+    assert ticket_id in results[-1]["reply"]
+    assert get_ticket(ticket_id)["status"] == "success"
 
 
-@pytest.mark.scenario
-def test_scenario_4_lookup_tickets_by_email() -> None:
-    """User asks to find their tickets by email -> matching list returned."""
-    from src.services import TicketService
+def test_s3_correction_before_confirmation(session_id, drive_to_confirm, record) -> None:
+    drive_to_confirm(session_id)
+    turns = ["Actually, change the email to priya.work@example.com", "yes"]
+    expected = ["slot_updated", "ticket_created"]
 
-    service = TicketService()
-    found = service.find_tickets_by_email("jane.doe@example.com")
-    assert len(found) >= 1
-    pytest.skip("Pending Member 3 lookup assertions.")
+    results = [handle_message(session_id, turn) for turn in turns]
+
+    record("S3", "A correction before the confirmation", turns, expected, actions(results),
+           setup="Reach the confirmation as in S2.",
+           also="After the correction the draft still waits for a yes. The saved ticket has the new email.")
+    assert actions(results) == expected
+    after_correction = results[0]["state_snapshot"]
+    assert after_correction["step"] == "confirm"
+    assert after_correction["pending_confirmation"] is True
+    ticket_id = results[1]["state_snapshot"]["outcomes"][-1]["ticket_id"]
+    assert get_ticket(ticket_id)["data"]["email"] == "priya.work@example.com"
 
 
-@pytest.mark.scenario
-def test_scenario_5_full_dialogue_turn() -> None:
-    """A full orchestrator turn returns a well-formed response envelope."""
-    response = handle_message(SESSION, "I need help with my order delivery.")
-    assert "reply" in response
-    assert "intent" in response
-    assert "citations" in response
-    pytest.skip("Pending Member 2 orchestrator dispatch.")
+def test_s4_ticket_lookup_by_id(session_id, record) -> None:
+    turns = ["What is the status of ticket TKT-1002?"]
+    expected = ["ticket_found"]
+
+    results = [handle_message(session_id, turn) for turn in turns]
+
+    record("S4", "Ticket lookup by id", turns, expected, actions(results),
+           also="The reply gives the stored status, resolved.")
+    assert actions(results) == expected
+    assert "resolved" in results[0]["reply"]
+
+
+def test_s4b_ambiguous_lookup_by_email(session_id, record) -> None:
+    turns = ["Check my tickets, my email is jane.doe@example.com", "TKT-1003"]
+    expected = ["asked_disambiguation", "ticket_found"]
+
+    results = [handle_message(session_id, turn) for turn in turns]
+
+    record("S4b", "Two tickets for one email", turns, expected, actions(results),
+           also="Both ticket ids are offered as candidates before one is chosen.")
+    assert actions(results) == expected
+    assert sorted(results[0]["state_snapshot"]["candidates"]) == ["TKT-1001", "TKT-1003"]
+
+
+def test_s5_out_of_scope(session_id, record) -> None:
+    turns = ["What's the weather in Delhi today?"]
+    expected = ["out_of_scope"]
+
+    results = [handle_message(session_id, turn) for turn in turns]
+
+    record("S5", "A question outside the help centre", turns, expected, actions(results),
+           also="No tool is called and the conversation stays idle.")
+    assert actions(results) == expected
+    assert results[0]["tool_calls"] == []
+    assert results[0]["state_snapshot"]["step"] == "idle"
