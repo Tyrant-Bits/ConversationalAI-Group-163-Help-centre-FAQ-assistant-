@@ -188,6 +188,51 @@ def test_s4_lookup_ticket_by_id_reports_service_status() -> None:
     assert service.get_calls == ["TKT-1002"]
 
 
+def test_new_email_lookup_takes_precedence_over_ticket_id_saved_from_prior_turn() -> None:
+    assistant, service, _ = make_orchestrator()
+
+    assistant.handle_message("lookup-priority", "What is the status of ticket TKT-1002?")
+    result = assistant.handle_message(
+        "lookup-priority", "Check my tickets, my email is jane.doe@example.com"
+    )
+
+    assert result["action_taken"] == "asked_disambiguation"
+    assert service.get_calls == ["TKT-1002"]
+    assert service.email_calls == ["jane.doe@example.com"]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Can I cancel an order before it is dispatched?",
+        "My order already shipped, can I still cancel it?",
+        "I ordered the wrong colour by mistake, can I stop it before it leaves?",
+        "Ok, what is the return window?",
+    ],
+)
+def test_question_shaped_cancel_or_confirm_messages_go_to_faq_retrieval(question: str) -> None:
+    assistant, service, queries = make_orchestrator(found=True)
+
+    result = assistant.handle_message("question-retrieval", question)
+
+    assert result["intent"] == "faq_query"
+    assert result["action_taken"] == "answered"
+    assert queries == [question]
+    assert service.create_calls == []
+
+
+def test_cancel_statement_still_cancels_instead_of_searching_faqs() -> None:
+    assistant, service, queries = make_orchestrator(found=True)
+
+    result = assistant.handle_message("cancel-statement", "I want to cancel my order")
+
+    assert result["intent"] == "cancel"
+    assert result["action_taken"] == "clarified"
+    assert "no pending ticket to cancel" in result["reply"]
+    assert queries == []
+    assert service.create_calls == []
+
+
 def test_s4b_ambiguous_email_lookup_accepts_numbered_choice() -> None:
     assistant, service, _ = make_orchestrator()
 

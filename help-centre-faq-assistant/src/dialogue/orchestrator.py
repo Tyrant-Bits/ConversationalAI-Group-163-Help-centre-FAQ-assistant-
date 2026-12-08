@@ -31,6 +31,17 @@ _SLOT_PROMPTS = {
     "ticket_id": "Please provide a ticket id or email address. Ticket ids look like TKT-1001.",
 }
 _TICKET_FIELD_ORDER = ("email", "summary", "category")
+_QUESTION_WORDS = (
+    "how", "what", "when", "where", "why", "which", "who", "can", "could",
+    "do", "does", "is", "are", "will",
+)
+
+
+def _looks_like_question(text: str) -> bool:
+    """Recognize question-shaped messages misclassified by yes/no or cancel cues."""
+    stripped = text.strip().lower()
+    words = re.findall(r"[a-z']+", stripped)
+    return stripped.endswith("?") or any(word in _QUESTION_WORDS for word in words[:3])
 
 
 class DialogueOrchestrator:
@@ -397,12 +408,28 @@ class DialogueOrchestrator:
                 lines.append(f"Looked up ticket {outcome.get('ticket_id')} ({outcome.get('status')}).")
         return "\n".join(lines)
 
+    @staticmethod
+    def _lookup_keys(
+        state: ConversationState, extracted: dict[str, str]
+    ) -> tuple[str | None, str | None]:
+        """Choose lookup keys by message-first, then saved-slot priority."""
+        if extracted.get("ticket_id"):
+            return extracted["ticket_id"], None
+        if extracted.get("email"):
+            return None, extracted["email"]
+        if state.slots.get("ticket_id"):
+            return state.slots["ticket_id"], None
+        return None, state.slots.get("email")
+
     def handle_message(self, session_id: str, user_message: str) -> TurnResult:
         """Process one message and return the shared ``TurnResult`` shape."""
         state = self.get_state(session_id)
         state.add_message("user", user_message)
         parsed = self.parse_fn(user_message, state.slots)
         intent: Intent = parsed["intent"]
+        no_ticket_action_pending = state.active_task == "none" and state.step != "offer_ticket"
+        if intent in ("confirm", "cancel") and no_ticket_action_pending and _looks_like_question(user_message):
+            intent = "faq_query"
         state.last_intent = intent
         extracted = dict(parsed.get("slots", {}))
 
@@ -496,13 +523,8 @@ class DialogueOrchestrator:
 
         if state.active_task == "create_ticket":
             if intent == "check_ticket" and (state.slots.get("ticket_id") or state.slots.get("email")):
-                return self._lookup_ticket(
-                    state,
-                    intent,
-                    extracted.get("ticket_id") or state.slots.get("ticket_id"),
-                    extracted.get("email") or state.slots.get("email"),
-                    calls,
-                )
+                ticket_id, email = self._lookup_keys(state, extracted)
+                return self._lookup_ticket(state, intent, ticket_id, email, calls)
             return self._create_ticket(state, intent, invalid, changed, calls, was_confirm_step)
 
         if intent == "cancel":
@@ -525,8 +547,7 @@ class DialogueOrchestrator:
                 state.active_task = "check_ticket"
                 state.step = "collect"
                 return self._ask_for_slot(state, intent, slot, invalid[slot])
-            ticket_id = extracted.get("ticket_id") or state.slots.get("ticket_id")
-            email = extracted.get("email") or state.slots.get("email")
+            ticket_id, email = self._lookup_keys(state, extracted)
             return self._lookup_ticket(state, intent, ticket_id, email, calls)
 
         if intent == "faq_query":
