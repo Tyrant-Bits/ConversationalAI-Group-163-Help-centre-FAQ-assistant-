@@ -1,9 +1,4 @@
-"""Conversation state model (Member 2).
-
-Defines the Pydantic :class:`ConversationState` that tracks a single
-conversation session: message history, the detected intent, extracted slots,
-and any pending confirmation awaiting user acknowledgement.
-"""
+"""Per-session dialogue state for the Phase I assistant."""
 
 from __future__ import annotations
 
@@ -11,52 +6,44 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-# Recognised intents for the Phase I task-oriented flow.
-# TODO(Member 2): Extend as more intents are added to the dialogue design.
-Intent = Literal[
-    "faq_query",
-    "create_ticket",
-    "lookup_ticket",
-    "greeting",
-    "chit_chat",
-    "unknown",
-]
+from src.contracts import Intent, Step, Task
 
 
 class Message(BaseModel):
-    """A single turn in the conversation history."""
+    """A message recorded in one conversation."""
 
     role: Literal["user", "assistant", "system"]
     content: str
 
 
 class ConversationState(BaseModel):
-    """Mutable state carried across turns of one conversation session.
-
-    Attributes:
-        session_id: Stable identifier for the session.
-        history: Rolling list of exchanged messages.
-        intent: The intent detected for the most recent user turn.
-        slots: Values extracted from the dialogue (e.g. email, category,
-            summary, order_id).
-        pending_confirmation: A proposed action awaiting user confirmation
-            (e.g. a ticket to create). ``None`` when nothing is pending.
-        turn: The zero-based turn counter.
-    """
+    """Conversation progress and the details collected so far."""
 
     session_id: str
     history: list[Message] = Field(default_factory=list)
-    intent: Intent = "unknown"
-    slots: dict[str, Any] = Field(default_factory=dict)
-    pending_confirmation: dict[str, Any] | None = None
     turn: int = 0
+    active_task: Task = "none"
+    step: Step = "idle"
+    awaiting: str | None = None
+    slots: dict[str, str] = Field(default_factory=dict)
+    slot_errors: dict[str, str] = Field(default_factory=dict)
+    pending_confirmation: bool = False
+    last_intent: Intent = "unknown"
+    last_question: str | None = None
+    last_citations: list[dict[str, Any]] = Field(default_factory=list)
+    candidates: list[str] = Field(default_factory=list)
+    outcomes: list[dict[str, Any]] = Field(default_factory=list)
 
     def add_message(self, role: Literal["user", "assistant", "system"], content: str) -> None:
-        """Append a message and advance the turn counter (user turns)."""
+        """Append a message and count each user message as one turn."""
         self.history.append(Message(role=role, content=content))
         if role == "user":
             self.turn += 1
 
     def clear_pending(self) -> None:
-        """Clear any pending confirmation."""
-        self.pending_confirmation = None
+        """Clear the confirmation gate."""
+        self.pending_confirmation = False
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return a JSON-safe snapshot containing the contract state fields."""
+        return self.model_dump(mode="json")

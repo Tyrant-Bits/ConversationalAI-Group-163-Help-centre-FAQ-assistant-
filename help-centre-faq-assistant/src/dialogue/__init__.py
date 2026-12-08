@@ -8,8 +8,8 @@ Public API:
     from src.dialogue import ConversationState, handle_message
 """
 
-from src.dialogue.nlu import IntentExtractor, SlotExtractor
-from src.dialogue.orchestrator import DialogueOrchestrator, handle_message
+from src.dialogue.nlu import IntentExtractor, SlotExtractor, parse
+from src.dialogue.orchestrator import DialogueOrchestrator, handle_message, reset_session
 from src.dialogue.state import ConversationState
 
 __all__ = [
@@ -17,5 +17,7 @@ __all__ = [
     "DialogueOrchestrator",
     "IntentExtractor",
     "SlotExtractor",
+    "parse",
     "handle_message",
+    "reset_session",
 ]
