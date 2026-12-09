@@ -233,6 +233,8 @@ class DialogueOrchestrator:
                 slot = next(iter(problems))
                 return self._ask_for_slot(state, intent, slot, problems[slot], calls)
             state.step = "collect"
+            # Nothing is being asked for now, so the next message is not taken as the awaited detail.
+            state.awaiting = None
             state.pending_confirmation = False
             return self._result(
                 state,
